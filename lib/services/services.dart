@@ -40,7 +40,7 @@ class Services {
       device: Device.hasCalendars ? const DeviceCalendar() : null,
       openAuth: _openAuth,
     );
-    notion = NotionLink(store, secrets, events);
+    notion = NotionLink(store, secrets, events, calendars);
     caldav = CalDavLink(store, secrets);
     notifier = Notifier(
       store,
@@ -302,8 +302,11 @@ class Services {
   /// Deletes what a calendar brought in. The calendar itself keeps it, and so
   /// does Notion.
   Future<void> deleteCalendarData(String id) async {
+    // A run under way would take these for events deleted in the calendar.
+    notion.stop();
     final keys = await calendars.deleteData(id);
     NotionBridge.forgetEvents(store, keys);
+    bridgeSoon();
   }
 
   /// Nothing typed may be lost if the system ends the app in the background.
@@ -354,13 +357,23 @@ class Services {
 
 /// The Notion connection and its last outcome.
 class NotionLink extends ChangeNotifier {
-  NotionLink(this.store, this.secrets, this.events);
+  NotionLink(
+    this.store,
+    this.secrets,
+    this.events,
+    this.calendars, {
+    NotionApi Function(String token)? open,
+  }) : _open = open ?? NotionApi.new;
 
   final AppStore store;
   final SecretStore secrets;
   final EventStore events;
+  final CalendarHub calendars;
+  final NotionApi Function(String token) _open;
   NotionApi? _api;
+  NotionBridge? _run;
   bool _busy = false;
+  bool _again = false;
   String? error;
   (int, int)? progress;
 
@@ -371,13 +384,13 @@ class NotionLink extends ChangeNotifier {
 
   Future<void> start() async {
     final token = await secrets.read(Secret.notion);
-    if (token != null) _api = NotionApi(token);
+    if (token != null) _api = _open(token);
     notifyListeners();
   }
 
   /// Returns the databases shared with the integration.
   Future<List<NotionSource>> connect(String token) async {
-    final api = NotionApi(token);
+    final api = _open(token);
     final found = await api.sources();
     await secrets.write(Secret.notion, token);
     _api = api;
@@ -390,10 +403,30 @@ class NotionLink extends ChangeNotifier {
   Future<void> choose(NotionSource source) async {
     await NotionBridge(store, _api!).connect(source);
     notifyListeners();
-    await sync();
+    // The first run can take minutes, and shows its own progress and errors.
+    unawaited(sync());
   }
 
+  bool get syncsEvents => NotionBridge.syncsEvents(store);
+
+  /// Only events kept in the app can sync, so switching this on also brings in
+  /// the calendars that were only shown.
+  Future<void> setSyncsEvents(bool on) async {
+    NotionBridge.setSyncsEvents(store, on);
+    notifyListeners();
+    if (on) {
+      for (final id in calendars.onlyShown) {
+        await calendars.setImport(id, true);
+      }
+    }
+    unawaited(sync());
+  }
+
+  /// Ends a run that is under way.
+  void stop() => _run?.stop();
+
   Future<void> disconnect() async {
+    stop();
     NotionBridge(store, _api ?? NotionApi('')).disconnect();
     await secrets.write(Secret.notion, null);
     _api = null;
@@ -401,27 +434,40 @@ class NotionLink extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Syncs now, or once more after the run that is under way.
   Future<void> sync() async {
-    if (_busy || !isActive) return;
+    _again = true;
+    if (_busy) return;
     _busy = true;
-    notifyListeners();
-    try {
-      await NotionBridge(store, _api!, events: events).run(
-        onProgress: (done, total) {
-          progress = (done, total);
-          notifyListeners();
-        },
-      );
+    while (_again && isActive) {
+      _again = false;
       error = null;
-      store.setSetting('notion_run', DateTime.now().toIso8601String());
-    } on SyncStopped {
-      // Another account is in use now.
-    } catch (e) {
-      error = CalendarHub.describe(e);
-    } finally {
-      _busy = false;
-      progress = null;
       notifyListeners();
+      final run = _run = NotionBridge(
+        store,
+        _api!,
+        events: events,
+        addEvent: calendars.home == null
+            ? null
+            : (draft, name) => calendars.addEvent(draft, name: name),
+      );
+      try {
+        await run.run(
+          onProgress: (done, total) {
+            progress = (done, total);
+            notifyListeners();
+          },
+        );
+        store.setSetting('notion_run', DateTime.now().toIso8601String());
+      } on SyncStopped {
+        // Disconnected, or another account is in use now.
+      } catch (e) {
+        error = CalendarHub.describe(e);
+        _again = false;
+      }
+      progress = null;
     }
+    _busy = false;
+    notifyListeners();
   }
 }

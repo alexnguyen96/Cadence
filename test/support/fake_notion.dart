@@ -14,27 +14,56 @@ class FakeNotion {
   /// Pages edited since the last time the database was read.
   final recent = <String>{};
 
+  /// How many of the next requests lose their connection. Notion gets them, or
+  /// not, as [arrives] says.
+  int cuts = 0;
+  bool arrives = false;
+
+  /// Titles it does not accept.
+  final refused = <String>{};
+  int fullReads = 0;
+
   late final client = MockClient((request) async {
+    if (cuts == 0) return _answer(request);
+    cuts--;
+    if (arrives) await _answer(request);
+    throw http.ClientException('Bad file descriptor', request.url);
+  });
+
+  Future<http.Response> _answer(http.Request request) async {
     final path = request.url.path;
     final body = request.body.isEmpty
         ? <String, dynamic>{}
         : (jsonDecode(request.body) as Map).cast<String, dynamic>();
     Object reply;
-    if (path.endsWith('/query')) {
+    if (path.endsWith('/search')) {
+      reply = {'results': <Object>[]};
+    } else if (path.endsWith('/query')) {
+      final filter = body['filter'] as Map?;
+      final mark = (filter?['rich_text'] as Map?)?['equals'];
+      if (filter == null) fullReads++;
       reply = {
         'results': [
           for (final e in pages.entries)
-            if (body['filter'] == null || recent.contains(e.key)) e.value,
+            if (filter == null ||
+                (mark == null
+                    ? recent.contains(e.key)
+                    : '${(e.value['properties'] as Map)['Todoist ID']}'
+                          .contains('{plain_text: $mark}')))
+              e.value,
         ],
         'next_cursor': null,
       };
-      recent.clear();
+      if (mark == null) recent.clear();
     } else if (path.contains('/data_sources/')) {
       for (final e in ((body['properties'] as Map?) ?? {}).entries) {
         columns['${e.key}'] = {'type': (e.value as Map).keys.first};
       }
       reply = {'properties': columns};
     } else if (path.endsWith('/pages')) {
+      if (refused.any(request.body.contains)) {
+        return http.Response('{"message":"Not a valid title"}', 400);
+      }
       final id = 'page${_next++}';
       pages[id] = {'id': id, 'properties': _read(body['properties'] as Map)};
       recent.add(id);
@@ -55,7 +84,7 @@ class FakeNotion {
       reply = pages[id]!;
     }
     return http.Response.bytes(utf8.encode(jsonEncode(reply)), 200);
-  });
+  }
 
   static Map<String, dynamic> _read(Map properties) => {
     for (final e in properties.entries)

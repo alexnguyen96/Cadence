@@ -6,6 +6,7 @@ import 'package:cadence/integrations/calendar_bridge.dart';
 import 'package:cadence/integrations/event_store.dart';
 import 'package:cadence/integrations/integration_exception.dart';
 import 'package:cadence/integrations/notion.dart';
+import 'package:cadence/integrations/steady.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_notion.dart';
@@ -110,6 +111,84 @@ void main() {
     await bridge.run();
     expect(notion.pages, isEmpty);
     expect(store.task(id)!.title, 'B');
+  });
+
+  test('a lost connection neither stops a sync nor doubles rows', () async {
+    // Asleep in the background: the reading fails first, then the writing.
+    notion.cuts = 2;
+    for (final arrives in [true, false]) {
+      for (var i = 0; i < 9; i++) {
+        store.addTask(content: 'Task $arrives $i');
+      }
+      notion.arrives = arrives;
+      await bridge.run(
+        onProgress: (done, _) {
+          if (done == 3) notion.cuts = 2;
+        },
+      );
+      expect(notion.cuts, 0);
+    }
+    expect(notion.pages, hasLength(18));
+    expect({for (final p in notion.pages.keys) notion.title(p)}, hasLength(18));
+  });
+
+  test('gives up when there is no connection at all', () async {
+    store.addTask(content: 'A');
+    notion.cuts = 100;
+    await expectLater(bridge.run(), throwsA(predicate(connectionLost)));
+    notion.cuts = 0;
+    await bridge.run();
+    expect(notion.pages, hasLength(1));
+  });
+
+  test('connecting again finds the rows of tasks that are here', () async {
+    store.addTask(content: 'From Cadence');
+    notion.pages['mine'] = {
+      'id': 'mine',
+      'properties': {
+        'Name': {
+          'title': [
+            {'plain_text': 'From Notion'},
+          ],
+        },
+      },
+    };
+    await bridge.run();
+    bridge.disconnect();
+    await bridge.connect(const NotionSource('ds', 'Tasks'));
+    expect(await bridge.run(), (sent: 0, received: 0));
+    expect(store.tasks, hasLength(2));
+    expect(notion.pages, hasLength(2));
+  });
+
+  test('a row Notion refuses does not hold up the others', () async {
+    notion.refused.add('Bad');
+    for (final title in ['A', 'Bad', 'B', 'C', 'D']) {
+      store.addTask(content: title);
+    }
+    await expectLater(bridge.run(), throwsA(isA<RequestRefused>()));
+    expect(notion.pages, hasLength(4));
+    notion.refused.clear();
+    await bridge.run();
+    expect(notion.pages, hasLength(5));
+  });
+
+  test('stops when it is disconnected during a run', () async {
+    for (var i = 0; i < 30; i++) {
+      store.addTask(content: 'Task $i');
+    }
+    await expectLater(
+      bridge.run(
+        onProgress: (_, _) {
+          bridge
+            ..stop()
+            ..disconnect();
+        },
+      ),
+      throwsA(isA<SyncStopped>()),
+    );
+    expect(notion.pages.length, lessThan(5));
+    expect(store.module('notion'), isEmpty);
   });
 
   group('locked', () {
@@ -248,6 +327,111 @@ void main() {
       ));
       await bridge.run();
       expect(notion.title(page), 'Dentist, upper left');
+    });
+
+    test('are left out when that is switched off', () async {
+      bring([event('a', 'Dentist', DateTime(2026, 3, 5, 9))]);
+      NotionBridge.setSyncsEvents(store, false);
+      store.addTask(content: 'Report');
+      await bridge.run();
+      expect(notion.pages, hasLength(1));
+
+      NotionBridge.setSyncsEvents(store, true);
+      await bridge.run();
+      final page = notion.named('Dentist');
+
+      // Nothing is read or written while it is off, also after connecting
+      // again, and the same row is used once it is on.
+      NotionBridge.setSyncsEvents(store, false);
+      bridge.disconnect();
+      await bridge.connect(const NotionSource('ds', 'Tasks'));
+      events.edit(events.all.single.key!, (
+        title: 'Dentist at noon',
+        start: DateTime(2026, 3, 5, 12),
+        end: DateTime(2026, 3, 5, 13),
+        allDay: false,
+        notes: '',
+      ));
+      await bridge.run();
+      expect(notion.title(page), 'Dentist');
+      expect(store.tasks, hasLength(1));
+      NotionBridge.setSyncsEvents(store, true);
+      await bridge.run();
+      expect(notion.pages, hasLength(2));
+    });
+
+    test('a row of the kind Event becomes an event', () async {
+      final asked = <String>[];
+      bridge = NotionBridge(
+        store,
+        NotionApi('t', client: notion.client, pause: Duration.zero),
+        events: events,
+        addEvent: (draft, name) async {
+          asked.add(name);
+          bring([event('new', draft.title, draft.start)]);
+          return 'google/me/new';
+        },
+      );
+      void type(String id, Map<String, dynamic>? date) => notion.pages[id] = {
+        'id': id,
+        'properties': <String, dynamic>{
+          'Name': {
+            'title': [
+              {'plain_text': 'Dinner'},
+            ],
+          },
+          'Kind': {
+            'select': {'name': 'Event'},
+          },
+          'Project': {
+            'rich_text': [
+              {'plain_text': 'Mine'},
+            ],
+          },
+          'Due': {'date': date},
+        },
+      };
+      type('row', null);
+      await bridge.run();
+      expect(events.all, isEmpty, reason: 'an event needs a date');
+
+      type('row', {
+        'start': DateTime(2026, 3, 7, 19).toUtc().toIso8601String(),
+      });
+      notion.recent.add('row');
+      await bridge.run();
+      expect(events.all.single.start, DateTime(2026, 3, 7, 19));
+      expect(asked, ['Mine']);
+      expect(store.tasks, isEmpty);
+      expect('${notion.prop('row', 'Todoist ID')}', contains('event:google'));
+      expect(await bridge.run(), (sent: 0, received: 0));
+      expect(notion.pages, hasLength(1));
+    });
+
+    test('an event keeps its times when its date is cleared', () async {
+      bring([event('a', 'Dentist', DateTime(2026, 3, 5, 9))]);
+      await bridge.run();
+      final page = notion.named('Dentist');
+      notion.prop(page, 'Due')['date'] = null;
+      await bridge.run();
+      await bridge.run();
+      expect(events.all.single.allDay, isFalse);
+      expect(notion.prop(page, 'Due')['date'], isNotNull);
+    });
+
+    test('events that come back find their old rows', () async {
+      bring([event('a', 'Dentist', DateTime(2026, 3, 5, 9))]);
+      await bridge.run();
+      NotionBridge.forgetEvents(store, events.erase('google'));
+      await bridge.run();
+      expect(notion.pages, hasLength(1));
+      bring([event('a', 'Dentist', DateTime(2026, 3, 5, 9))]);
+      await bridge.run();
+      expect(notion.pages, hasLength(1));
+      final reads = notion.fullReads;
+      bring([event('b', 'Lunch', DateTime(2026, 3, 6, 12))]);
+      await bridge.run();
+      expect(notion.fullReads, reads);
     });
 
     test('deleted events lose their row, deleted data does not', () async {

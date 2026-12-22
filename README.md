@@ -122,12 +122,26 @@ GitHub's computers, so you need neither a Mac nor any tools.
 
 ### iPhone
 
-Install the IPA with Sideloadly or AltStore, which sign it with your Apple ID.
-Then trust the certificate under **Settings, General, VPN & Device Management**,
-and turn on **Developer Mode** under **Privacy & Security**.
+**With updates.** Every run on the default branch also publishes the iPhone app
+as a release with an app repository. Add its address once in FlareStore, under
+**Repos, Add Repository**, and new versions show up there:
 
-With a free Apple ID the app stops opening after 7 days until it is installed
-again. Installing over the existing app keeps its data.
+```
+https://github.com/alexnguyen96/todoing/releases/latest/download/apps.json
+```
+
+AltStore, SideStore, Feather and similar apps read the same address. In your own
+copy, replace the owner and the name of the repository, which must be public.
+Sign updates with the certificate and bundle ID of the installed app; otherwise
+iOS refuses them or installs a second, empty Cadence.
+
+**By hand.** Install the IPA with Sideloadly or AltStore, which sign it with your
+Apple ID.
+
+Either way, trust the certificate under **Settings, General, VPN & Device
+Management**, and turn on **Developer Mode** under **Privacy & Security**. With a
+free Apple ID the app stops opening after 7 days until it is installed again.
+Installing over the existing app keeps its data.
 
 ### Android
 
@@ -236,9 +250,18 @@ and works like Google Calendar.
 [notion.so/profile/integrations](https://www.notion.so/profile/integrations)
 with permission to read, insert and update content. Open the database in Notion,
 add the integration under **Connections**, then paste the token into Cadence and
-choose the database. Tasks and the events kept in Cadence become rows, told
-apart by the **Kind** column. Repeating events get rows from 30 days back to 60
-days ahead.
+choose the database and what should sync.
+
+- Tasks become rows, and new rows become tasks.
+- With **Sync events**, the events of connected calendars get rows too, told
+  apart by the **Kind** column. Changes work both ways. Repeating events get
+  rows from 30 days back to 60 days ahead.
+- A new row with a date and the kind **Event** goes to the calendar chosen under
+  **New events go to**, or to the one named in its **Project** column.
+- Switching events off leaves their rows in Notion as they are.
+
+Notion takes about three rows per second, so the first sync of a thousand events
+needs several minutes. If you leave Cadence, it goes on when you come back.
 
 If both sides changed the same item, the version in Cadence wins. CalDAV and
 Google Tasks combine changes to different details, such as a new date here and a
@@ -279,6 +302,6 @@ CALDAV_URL=http://localhost:5232 CALDAV_USER=test CALDAV_PASSWORD=test \
 | `lib/ui` | Screens by topic; `common` holds theme, components and e-ink mode |
 
 The interface rules are in the [design system](docs/design-system.md).
-`tool/illustrations.py` generates the artwork and the icons. The focus sounds
-come from Pomodoist. `assets/fonts` is Roboto by Google, under the Apache
-License 2.0.
+`tool/illustrations.py` generates the artwork and the icons, and
+`tool/app_repo.py` the app repository. The focus sounds come from Pomodoist.
+`assets/fonts` is Roboto by Google, under the Apache License 2.0.

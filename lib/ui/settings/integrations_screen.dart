@@ -482,7 +482,70 @@ class _NotionCardState extends State<_NotionCard> {
       for (final s in found)
         SheetAction(s.name, LucideIcons.database, () => chosen = s),
     ]);
-    if (chosen != null) await notion.choose(chosen!);
+    if (chosen == null || !mounted) return;
+    bool? events;
+    await showActions(context, 'What should sync?', [
+      SheetAction(
+        'Tasks and events',
+        LucideIcons.calendarDays,
+        () => events = true,
+        detail: 'Events of the calendars you connect get rows too',
+      ),
+      SheetAction('Only tasks', LucideIcons.listTodo, () => events = false),
+    ]);
+    if (events == null) return;
+    await notion.setSyncsEvents(events!);
+    await notion.choose(chosen!);
+  }
+
+  static String _nameOf(String source) =>
+      source == 'google' ? 'Google Calendar' : Device.calendars;
+
+  List<Widget> _eventLines(BuildContext context) {
+    final notion = context.app.notion;
+    final hub = context.app.calendars;
+    final home = hub.home;
+    final on = notion.syncsEvents;
+    return [
+      SwitchLine(
+        title: 'Sync events',
+        subtitle: !on
+            ? 'Only tasks sync. Rows of events stay in Notion as they are'
+            : home == null && context.app.events.all.isEmpty
+            ? 'Connect a calendar on this page first'
+            : 'Changes to events work both ways',
+        value: on,
+        onChanged: (v) => _run(() => notion.setSyncsEvents(v)),
+      ),
+      if (on && home != null)
+        Line(
+          title: 'New events go to',
+          subtitle: '${home.calendar.name}, for new rows of the kind Event',
+          trailing: Icon(
+            LucideIcons.chevronRight,
+            size: 16,
+            color: context.ink.faint,
+          ),
+          onTap: () => showActions(context, 'New events go to', [
+            for (final h in hub.homes)
+              SheetAction(
+                h.calendar.name,
+                LucideIcons.calendarDays,
+                () => hub.setHome(h),
+                detail: _nameOf(h.source),
+                selected:
+                    h.source == home.source &&
+                    h.calendar.id == home.calendar.id,
+              ),
+          ]),
+        ),
+      if (on)
+        for (final id in hub.onlyShown)
+          PlusAction(
+            'Include ${_nameOf(id)}',
+            onPressed: () => _run(() => notion.setSyncsEvents(true)),
+          ),
+    ];
   }
 
   @override
@@ -500,9 +563,11 @@ class _NotionCardState extends State<_NotionCard> {
           const Gap(6),
           Text(
             notion.isActive
-                ? 'Tasks and kept events sync with ${notion.databaseName}. New '
-                      'rows become tasks.'
-                : 'Syncs tasks with one Notion database. Missing columns are added, yours stay as they are.',
+                ? '${notion.syncsEvents ? 'Tasks and events' : 'Tasks'} sync '
+                      'with ${notion.databaseName}. New rows become tasks.'
+                : 'Syncs tasks, and events if you like, with one Notion '
+                      'database. Missing columns are added, yours stay as '
+                      'they are.',
             style: context.type.bodySmall,
           ),
           if (error != null) _ErrorText(error),
@@ -515,6 +580,15 @@ class _NotionCardState extends State<_NotionCard> {
                       minHeight: 3,
                       value: progress.$1 / progress.$2,
                     ),
+            ),
+          if (progress != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '${progress.$1} of ${plural(progress.$2, 'new row')} added. If '
+                'you leave Cadence, it goes on when you come back.',
+                style: context.type.bodySmall,
+              ),
             ),
           const Gap(10),
           if (!notion.isActive) ...[
@@ -531,7 +605,8 @@ class _NotionCardState extends State<_NotionCard> {
                 'https://www.notion.so/profile/integrations',
               ),
             ),
-          ] else
+          ] else ...[
+            ..._eventLines(context),
             Wrap(
               spacing: 16,
               children: [
@@ -551,6 +626,7 @@ class _NotionCardState extends State<_NotionCard> {
                 ),
               ],
             ),
+          ],
         ],
       ),
     );

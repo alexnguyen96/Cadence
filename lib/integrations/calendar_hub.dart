@@ -9,6 +9,7 @@ import 'calendar_bridge.dart';
 import 'event_store.dart';
 import 'google_calendar.dart';
 import 'google_tasks.dart';
+import 'steady.dart';
 import 'task_bridge.dart';
 
 /// Connected calendars.
@@ -186,8 +187,7 @@ class CalendarHub extends ChangeNotifier {
     _ when '$e'.contains('Permission') =>
       'Calendar access is off. Turn it on in the system settings for Cadence.',
     _ when '$e'.contains('CANCELED') => 'Sign-in was cancelled',
-    _ when '$e'.contains('SocketException') || '$e'.contains('Timeout') =>
-      'No connection',
+    _ when connectionLost(e) => 'No connection',
     _ => '$e',
   };
 
@@ -335,6 +335,70 @@ class CalendarHub extends ChangeNotifier {
       _setCursor(id, calendar.id, pull.cursor);
     }
     if (problem != null) throw problem;
+  }
+
+  // ------------------------------------------------------------ new events
+
+  /// Connected calendars whose events are only shown.
+  List<String> get onlyShown => [
+    for (final e in _backends.entries)
+      if (e.value is ImportBackend && !imports(e.key)) e.key,
+  ];
+
+  /// Calendars a new event can go to, with the service they belong to.
+  List<({String source, CalendarInfo calendar})> get homes => [
+    for (final e in _backends.entries)
+      if (imports(e.key))
+        for (final c in calendarsOf(e.key))
+          if (c.writable &&
+              shownIn(e.key).contains(c.id) &&
+              c.id != CalendarBridge(store, e.value).targetCalendar)
+            (source: e.key, calendar: c),
+  ];
+
+  /// The one new events go to: the chosen one, or the first.
+  ({String source, CalendarInfo calendar})? get home {
+    final all = homes;
+    final chosen = store.setting<String>('event_home');
+    return all
+            .where((h) => '${h.source}/${h.calendar.id}' == chosen)
+            .firstOrNull ??
+        all.firstOrNull;
+  }
+
+  void setHome(({String source, CalendarInfo calendar}) home) {
+    store.setSetting('event_home', '${home.source}/${home.calendar.id}');
+    notifyListeners();
+  }
+
+  /// Makes an event in the calendar named [name], or else in [home], and
+  /// returns the key the app keeps it under. There must be a home.
+  Future<String> addEvent(EventDraft draft, {String name = ''}) async {
+    final wanted = name.trim().toLowerCase();
+    final to =
+        homes
+            .where((h) => h.calendar.name.toLowerCase() == wanted)
+            .firstOrNull ??
+        home!;
+    final event = CalendarEvent(
+      id: await _backends[to.source]!.create(to.calendar.id, draft),
+      calendarId: to.calendar.id,
+      title: draft.title,
+      start: draft.start,
+      end: draft.end,
+      allDay: draft.allDay,
+      color: to.calendar.color,
+      notes: draft.notes,
+    );
+    events.merge(to.source, to.calendar, (
+      events: [event],
+      gone: const {},
+      isFull: false,
+      from: null,
+      to: null,
+      cursor: null,
+    ));
+    return EventStore.keyOf(to.source, event);
   }
 
   // ---------------------------------------------------------------- delete

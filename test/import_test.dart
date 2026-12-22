@@ -4,9 +4,12 @@ import 'package:cadence/data/store.dart';
 import 'package:cadence/integrations/calendar_bridge.dart';
 import 'package:cadence/integrations/calendar_hub.dart';
 import 'package:cadence/integrations/event_store.dart';
+import 'package:cadence/integrations/notion.dart';
+import 'package:cadence/services/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_google.dart';
+import 'support/fake_notion.dart';
 
 void main() {
   const client = '1-a.apps.googleusercontent.com';
@@ -191,6 +194,101 @@ void main() {
     expect(hub.errorOf('google'), isNull);
     expect(hub.tasksNote, contains('sign in again'));
     expect(events.all, hasLength(2));
+  });
+
+  test('a new event goes to the named calendar, or the chosen one', () async {
+    google.calendars['work'] = 'Work';
+    google.events['work'] = {};
+    await hub.connectGoogle(client);
+    expect(hub.onlyShown, isEmpty);
+    expect(hub.homes.map((h) => h.calendar.name), ['Mine', 'Work']);
+    Future<void> add(String title, [String name = '']) => hub.addEvent((
+      title: title,
+      start: DateTime(2026, 12, 23, 18),
+      end: DateTime(2026, 12, 23, 19),
+      allDay: false,
+      notes: '',
+    ), name: name);
+
+    await add('Dinner');
+    await add('Standup', 'work');
+    hub.setHome(hub.homes.last);
+    await add('Review');
+    expect(google.alive().map((e) => e['summary']), contains('Dinner'));
+    expect(google.alive('work').map((e) => e['summary']), [
+      'Standup',
+      'Review',
+    ]);
+    // The calendar reports them back, and they stay one event each.
+    await hub.sync();
+    expect(events.all, hasLength(5));
+    expect(events.calendarName(named('Review').key!), 'Work');
+  });
+
+  test(
+    'calendars that are only shown come along when Notion wants events',
+    () async {
+      await hub.connectGoogle(client);
+      await hub.setImport('google', false);
+      expect(events.all, isEmpty);
+      expect(hub.onlyShown, ['google']);
+      expect(hub.home, isNull);
+      final notion = NotionLink(store, MemorySecrets(), events, hub);
+      await notion.setSyncsEvents(true);
+      expect(events.all, hasLength(2));
+      expect(hub.onlyShown, isEmpty);
+    },
+  );
+
+  test('a Notion connection made during a run starts over', () async {
+    final fake = FakeNotion();
+    final notion = NotionLink(
+      store,
+      MemorySecrets(),
+      events,
+      hub,
+      open: (token) =>
+          NotionApi(token, client: fake.client, pause: Duration.zero),
+    );
+    for (var i = 0; i < 20; i++) {
+      store.addTask(content: 'Task $i');
+    }
+    Future<void> settled() async {
+      while (notion.isBusy) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    await notion.connect('t');
+    await notion.choose(const NotionSource('ds', 'Tasks'));
+    while (fake.pages.length < 5) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await notion.disconnect();
+    await notion.connect('t');
+    await notion.choose(const NotionSource('ds', 'Tasks'));
+    await settled();
+    expect(notion.error, isNull);
+    expect(fake.pages, hasLength(20));
+    expect(store.tasks, hasLength(20));
+
+    // An error is gone as soon as the next run is under way.
+    fake.cuts = 100;
+    await notion.sync();
+    expect(notion.error, 'No connection');
+    fake.cuts = 0;
+    final run = notion.sync();
+    expect(notion.error, isNull);
+    await run;
+    expect(notion.error, isNull);
+  });
+
+  test('a dead connection is replaced without an error', () async {
+    await hub.connectGoogle(client);
+    google.cuts = 1;
+    await hub.sync();
+    expect(hub.errorOf('google'), isNull);
+    expect(google.cuts, 0);
   });
 
   test('hidden titles never reach the calendar', () async {

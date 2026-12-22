@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../core/models.dart';
 import 'calendar_bridge.dart';
 import 'integration_exception.dart';
+import 'steady.dart';
 
 export 'integration_exception.dart';
 
@@ -88,9 +89,11 @@ class GoogleAuth {
   }
 
   static Future<Json> _token(http.Client client, Map<String, String> f) async {
-    final response = await client
+    Future<http.Response> ask() => client
         .post(Uri.https('oauth2.googleapis.com', '/token'), body: f)
         .timeout(const Duration(seconds: 20));
+    // A sign-in code only works once.
+    final response = f.containsKey('code') ? await ask() : await steady(ask);
     final body = (jsonDecode(response.body) as Map).cast<String, dynamic>();
     if (response.statusCode != 200) {
       throw IntegrationException(
@@ -151,13 +154,15 @@ class GoogleSession {
         Duration(seconds: ((token['expires_in'] as num?) ?? 3600).toInt() - 60),
       );
     }
-    final request = http.Request(method, Uri.https(host, path, query))
-      ..headers['Authorization'] = 'Bearer $_access'
-      ..headers['Content-Type'] = 'application/json';
-    if (body != null) request.body = jsonEncode(body);
-    final response = await http.Response.fromStream(
-      await _client.send(request).timeout(const Duration(seconds: 25)),
-    );
+    Future<http.Response> ask() {
+      final request = http.Request(method, Uri.https(host, path, query))
+        ..headers['Authorization'] = 'Bearer $_access'
+        ..headers['Content-Type'] = 'application/json';
+      if (body != null) request.body = jsonEncode(body);
+      return answerTo(_client, request);
+    }
+
+    final response = method == 'GET' ? await steady(ask) : await ask();
     if (response.statusCode == 404 || response.statusCode == 410) {
       throw const EventGone();
     }

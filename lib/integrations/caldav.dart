@@ -8,6 +8,7 @@ import '../core/ical.dart';
 import '../core/models.dart';
 import '../data/store.dart' show newUuid;
 import 'integration_exception.dart';
+import 'steady.dart';
 import 'task_bridge.dart';
 
 /// An address, a user name and an app password.
@@ -141,21 +142,25 @@ class CalDav implements TaskBackend {
           'address if you trust it.',
         );
       }
-      final request = http.Request(method, target)
-        ..followRedirects = false
-        ..headers.addAll({
-          'Authorization':
-              'Basic ${base64Encode(utf8.encode('${account.user}:${account.password}'))}',
-          'User-Agent': 'Cadence',
-          if (body != null) 'Content-Type': 'application/xml; charset=utf-8',
-          ...headers,
-        });
-      if (body != null) request.bodyBytes = utf8.encode(body);
+      Future<http.Response> ask() {
+        final request = http.Request(method, target)
+          ..followRedirects = false
+          ..headers.addAll({
+            'Authorization':
+                'Basic ${base64Encode(utf8.encode('${account.user}:${account.password}'))}',
+            'User-Agent': 'Cadence',
+            if (body != null) 'Content-Type': 'application/xml; charset=utf-8',
+            ...headers,
+          });
+        if (body != null) request.bodyBytes = utf8.encode(body);
+        return answerTo(_client, request);
+      }
+
       final http.Response response;
       try {
-        response = await http.Response.fromStream(
-          await _client.send(request).timeout(const Duration(seconds: 25)),
-        );
+        response = const {'GET', 'PROPFIND', 'REPORT'}.contains(method)
+            ? await steady(ask)
+            : await ask();
       } on TimeoutException {
         throw const IntegrationException('The server does not answer');
       } on http.ClientException catch (e) {

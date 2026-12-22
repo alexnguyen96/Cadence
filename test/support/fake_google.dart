@@ -24,6 +24,9 @@ class FakeGoogle {
   bool forgetsTokens = false;
   bool refusesEdits = false;
   int fullReads = 0;
+
+  /// How many of the next requests lose their connection.
+  int cuts = 0;
   int _clock = 0;
 
   void putEvent(
@@ -62,6 +65,10 @@ class FakeGoogle {
       '$scheme:/oauth2redirect?code=x&state=${url.queryParameters['state']}';
 
   late final client = MockClient((request) async {
+    if (cuts > 0) {
+      cuts--;
+      throw http.ClientException('Bad file descriptor', request.url);
+    }
     requests.add(request);
     http.Response json(Object body, [int status = 200]) =>
         http.Response.bytes(utf8.encode(jsonEncode(body)), status);

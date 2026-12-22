@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -5,14 +6,20 @@ import 'package:http/http.dart' as http;
 import '../core/models.dart';
 import '../core/vault.dart';
 import '../data/store.dart';
-import 'calendar_bridge.dart' show CalendarEvent;
+import 'calendar_bridge.dart' show CalendarEvent, EventDraft;
 import 'event_store.dart';
 import 'integration_exception.dart';
+import 'steady.dart';
 
 class NotionSource {
   const NotionSource(this.id, this.name);
   final String id;
   final String name;
+}
+
+/// Notion had trouble with a request and may have carried it out or not.
+class _Unsure extends IntegrationException {
+  const _Unsure(super.message);
 }
 
 class NotionApi {
@@ -25,9 +32,44 @@ class NotionApi {
   final String _token;
   final http.Client _client;
 
-  Future<Json> call(String method, String path, [Json? body]) async {
+  final _clock = Stopwatch()..start();
+  Duration _next = Duration.zero;
+
+  /// Waits until the next request may start. Several can be under way.
+  Future<void> _turn() {
+    final now = _clock.elapsed;
+    final at = _next > now ? _next : now;
+    _next = at + pause;
+    return Future<void>.delayed(at - now);
+  }
+
+  /// About one second, then two, then four.
+  Future<void> _rest(int attempt) =>
+      Future<void>.delayed(pause * (3 << attempt));
+
+  static bool _isPassing(Object e) => e is _Unsure || connectionLost(e);
+
+  /// Tries again when the connection breaks, unless [once] is set.
+  Future<Json> call(
+    String method,
+    String path, [
+    Json? body,
+    bool once = false,
+  ]) async {
     for (var attempt = 0; ; attempt++) {
-      await Future<void>.delayed(pause);
+      try {
+        return await _ask(method, path, body);
+      } catch (e) {
+        if (once || attempt >= 3 || !_isPassing(e)) rethrow;
+        if (e is TimeoutException) attempt++;
+        await _rest(attempt);
+      }
+    }
+  }
+
+  Future<Json> _ask(String method, String path, Json? body) async {
+    for (var attempt = 0; ; attempt++) {
+      await _turn();
       final request =
           http.Request(method, Uri.https('api.notion.com', '/v1/$path'))
             ..headers.addAll({
@@ -36,28 +78,61 @@ class NotionApi {
               'Content-Type': 'application/json',
             });
       if (body != null) request.body = jsonEncode(body);
-      final response = await http.Response.fromStream(
-        await _client.send(request).timeout(const Duration(seconds: 25)),
-      );
-      if (response.statusCode == 429 && attempt < 4) {
+      final response = await answerTo(_client, request);
+      final status = response.statusCode;
+      if (status == 429 && attempt < 4) {
         final wait = int.tryParse(response.headers['retry-after'] ?? '') ?? 2;
-        await Future<void>.delayed(pause * (3 * wait));
+        final then = _clock.elapsed + pause * (3 * wait);
+        if (then > _next) _next = then;
         continue;
       }
-      final data = (jsonDecode(utf8.decode(response.bodyBytes)) as Map)
-          .cast<String, dynamic>();
-      if (response.statusCode >= 300) {
-        final message = switch (response.statusCode) {
-          401 => 'Notion does not accept this token',
-          404 =>
-            'Notion can’t find that database. Share it with your integration.',
-          _ => 'Notion: ${data['message'] ?? response.statusCode}',
-        };
-        throw response.statusCode == 401 || response.statusCode >= 500
-            ? IntegrationException(message)
-            : RequestRefused(message, response.statusCode);
+      Json data = const {};
+      try {
+        data = (jsonDecode(utf8.decode(response.bodyBytes)) as Map).cast();
+      } catch (_) {
+        // A page from a server in between instead of an answer from Notion.
+        if (status < 300) throw const _Unsure('Notion gave no proper answer');
       }
-      return data;
+      if (status < 300) return data;
+      final message = switch (status) {
+        401 => 'Notion does not accept this token',
+        404 =>
+          'Notion can’t find that database. Share it with your integration.',
+        _ => 'Notion: ${data['message'] ?? status}',
+      };
+      // 409: something else was written at the same moment.
+      if (status == 409 || status == 429 || status >= 500) {
+        throw _Unsure(message);
+      }
+      throw status == 401
+          ? IntegrationException(message)
+          : RequestRefused(message, status);
+    }
+  }
+
+  /// Adds a row and returns its id. When the connection breaks, Notion may
+  /// have the row already, so it is looked up by [mark] before trying again.
+  Future<String> create(String source, String mark, Json properties) async {
+    for (var attempt = 0; ; attempt++) {
+      try {
+        final page = await call('POST', 'pages', {
+          'parent': {'type': 'data_source_id', 'data_source_id': source},
+          'properties': properties,
+        }, true);
+        return page['id'] as String;
+      } catch (e) {
+        if (attempt >= 3 || !_isPassing(e)) rethrow;
+      }
+      await _rest(attempt);
+      final found = await call('POST', 'data_sources/$source/query', {
+        'page_size': 1,
+        'filter': {
+          'property': 'Todoist ID',
+          'rich_text': {'equals': mark},
+        },
+      });
+      final pages = found['results'] as List;
+      if (pages.isNotEmpty) return (pages.first as Map)['id'] as String;
     }
   }
 
@@ -110,7 +185,7 @@ class _Row {
         title: e.title,
         locked: locked,
         start: e.start,
-        end: e.allDay && !e.end.isAfter(e.start) ? null : e.end,
+        end: e.end.isAfter(e.start) ? e.end : null,
         timed: !e.allDay,
         project: calendar,
       );
@@ -140,6 +215,19 @@ class _Row {
       ? isoDateTime(d)
       : isoDate(d);
 
+  /// As an event, of an hour unless it says otherwise. It must have a start.
+  EventDraft draft({
+    String? title,
+    Duration length = const Duration(hours: 1),
+    String notes = '',
+  }) => (
+    title: title ?? this.title,
+    start: start!,
+    end: end ?? (timed ? start!.add(length) : start!),
+    allDay: !timed,
+    notes: notes,
+  );
+
   /// What both sides are compared by. Labels are not written when locked, so
   /// they are not compared either.
   String get print => jsonEncode([
@@ -156,13 +244,39 @@ class _Row {
 
 /// Two-way sync between the app and one Notion database.
 class NotionBridge {
-  NotionBridge(this.store, this.api, {this.events});
+  NotionBridge(this.store, this.api, {this.events, this.addEvent});
 
   final AppStore store;
   final NotionApi api;
 
-  /// Events brought in from calendars. They get rows of their own.
+  /// Events brought in from calendars. They get rows of their own, unless the
+  /// user switched that off.
   final EventStore? events;
+
+  /// Makes an event for a row typed in Notion, in the calendar of that name if
+  /// there is one, and returns its key. Null without a calendar to put it in.
+  final Future<String> Function(EventDraft draft, String calendar)? addEvent;
+
+  bool _stopped = false;
+
+  /// Ends a run at its next request. Its links are not saved.
+  void stop() => _stopped = true;
+
+  static bool syncsEvents(AppStore store) =>
+      store.setting<bool>('notion_events') ?? true;
+
+  /// Rows that exist stay in Notion when this is switched off.
+  static void setSyncsEvents(AppStore store, bool on) {
+    store.setSetting('notion_events', on);
+    // Read everything once, to find rows from an earlier time.
+    if (on) _readAll(store);
+  }
+
+  static void _readAll(AppStore store) {
+    final state = store.module('notion');
+    if (state['source'] == null) return;
+    store.saveModule('notion', {...state, 'full': null});
+  }
 
   static const _properties = {
     'Due': {'date': <String, dynamic>{}},
@@ -247,6 +361,8 @@ class NotionBridge {
     if (links is! Map) return;
     store.saveModule('notion', {
       ...state,
+      // The same events may come back, and then belong to these rows again.
+      'orphans': true,
       'events': {
         for (final e in links.entries)
           if (!keys.contains(e.key)) e.key: e.value,
@@ -314,7 +430,9 @@ class NotionBridge {
     if (id == null || store.shutCount > 0) return (sent: 0, received: 0);
     final generation = store.generation;
     void check() {
-      if (store.generation != generation) throw const SyncStopped();
+      if (_stopped || store.generation != generation) {
+        throw const SyncStopped();
+      }
     }
 
     var titleKey = _state['title'] as String;
@@ -335,6 +453,25 @@ class NotionBridge {
       if (link != null) links[to] = link;
     }
 
+    final locked = _locks;
+    final withEvents = syncsEvents(store);
+    final eventRows = withEvents ? events : null;
+    // Switching it off also ends the adding of rows that is under way.
+    bool wantsEvents() => eventRows != null && syncsEvents(store);
+
+    /// The events that should have a row and have none.
+    List<CalendarEvent> rowless() {
+      final from = addDays(store.today, -_repeatsBack);
+      final until = addDays(store.today, _repeatsAhead);
+      return [
+        for (final e in eventRows?.all ?? const <CalendarEvent>[])
+          if (!eventLinks.containsKey(e.key) &&
+              (!e.isRepeating ||
+                  !e.start.isBefore(from) && e.start.isBefore(until)))
+            e,
+      ];
+    }
+
     // Reading a large database takes long, so most runs only ask for what
     // changed. Once a day everything is read, which shows removed rows.
     final now = DateTime.now();
@@ -343,7 +480,8 @@ class NotionBridge {
     final isFull =
         lastRun == null ||
         lastFull == null ||
-        now.difference(lastFull).inHours >= 24;
+        now.difference(lastFull).inHours >= 24 ||
+        _state['orphans'] == true && rowless().isNotEmpty;
     final pages = <String, _Page>{};
     String? cursor;
     do {
@@ -371,7 +509,7 @@ class NotionBridge {
         if (mark == null) continue;
         if (mark.startsWith(_eventMark)) {
           final key = mark.substring(_eventMark.length);
-          if (events?.event(key) != null) {
+          if (eventRows?.event(key) != null) {
             eventLinks.putIfAbsent(
               key,
               () => {'page': page.id, 'print': page.row.print},
@@ -392,7 +530,8 @@ class NotionBridge {
     var created = 0;
 
     void save({bool finished = false}) {
-      if (store.generation != generation) return;
+      if (_stopped || store.generation != generation) return;
+      final isComplete = finished && isFull && syncsEvents(store) == withEvents;
       store.saveModule('notion', {
         ..._state,
         'title': titleKey,
@@ -400,7 +539,7 @@ class NotionBridge {
         'links': links,
         'events': eventLinks,
         if (finished) 'read': now.toIso8601String(),
-        if (finished && isFull) 'full': now.toIso8601String(),
+        if (isComplete) 'full': now.toIso8601String(),
       });
     }
 
@@ -428,10 +567,14 @@ class NotionBridge {
 
     store.remapListeners.add(remap);
     try {
-      final locked = _locks;
       _Row row(Task t) => _Row.task(
         t,
         store.project(t.projectId)?.name ?? 'Inbox',
+        locked: locked,
+      );
+      _Row eventRow(String key) => _Row.event(
+        eventRows!.event(key)!,
+        eventRows.calendarName(key),
         locked: locked,
       );
 
@@ -505,7 +648,6 @@ class NotionBridge {
         }
       }
 
-      final eventRows = events;
       if (eventRows != null) {
         for (final e in eventLinks.entries.toList()) {
           check();
@@ -521,33 +663,32 @@ class NotionBridge {
             sent++;
             continue;
           }
-          final calendar = eventRows.calendarName(e.key);
-          final mine = _Row.event(event, calendar, locked: locked);
+          final mine = eventRow(e.key);
           final theirs = page?.row;
           final edited =
               page != null && page.readable && theirs!.print != link['print'];
           if (edited && mine.print == link['print'] && event.writable) {
-            final start = theirs.start ?? event.start;
-            final length = event.end.difference(event.start);
-            eventRows.edit(e.key, (
-              title: theirs.title.isEmpty ? event.title : theirs.title,
-              start: start,
-              end:
-                  theirs.end ??
-                  (theirs.timed
-                      ? event.allDay
-                            ? start.add(const Duration(hours: 1))
-                            : start.add(length)
-                      : start),
-              allDay: !theirs.timed,
-              notes: event.notes,
-            ));
-            link['print'] = theirs.locked == locked
-                ? _Row.event(
-                    eventRows.event(e.key)!,
-                    calendar,
-                    locked: locked,
-                  ).print
+            final title = theirs.title.isEmpty ? event.title : theirs.title;
+            final dated = theirs.start != null;
+            final EventDraft next = dated
+                ? theirs.draft(
+                    title: title,
+                    length: event.allDay
+                        ? const Duration(hours: 1)
+                        : event.end.difference(event.start),
+                    notes: event.notes,
+                  )
+                : (
+                    title: title,
+                    start: event.start,
+                    end: event.end,
+                    allDay: event.allDay,
+                    notes: event.notes,
+                  );
+            eventRows.edit(e.key, next);
+            // An event cannot be without a date, so the next run restores it.
+            link['print'] = dated && theirs.locked == locked
+                ? eventRow(e.key).print
                 : theirs.print;
             received++;
           } else if (edited || mine.print != link['print']) {
@@ -561,15 +702,55 @@ class NotionBridge {
         }
       }
 
-      // New rows typed in Notion become tasks.
+      // New rows typed in Notion become tasks, or events if they say so.
       final linked = {
         for (final l in links.values) l['page'],
         for (final l in eventLinks.values) l['page'],
       };
+      // After connecting again, a row may belong to a task that is here.
+      final twins = {
+        for (final t in store.tasks)
+          if (!links.containsKey(t.id))
+            for (final locked in [false, true])
+              _Row.task(t, '', locked: locked).print: t.id,
+      };
+      // One item that a service refuses must not hold up all the others.
+      Object? problem;
+      var readAgain = false;
       for (final page in pages.values) {
-        if (linked.contains(page.id) || page.mark != null) continue;
+        if (linked.contains(page.id) || page.done || !page.readable) continue;
         final theirs = page.row;
-        if (page.done || !page.readable || theirs.title.isEmpty) continue;
+        final mark = page.mark;
+        if (theirs.title.isEmpty || (mark?.startsWith(_eventMark) ?? false)) {
+          continue;
+        }
+        final twin = twins.remove(theirs.print);
+        if (twin != null && !links.containsKey(twin)) {
+          links[twin] = {'page': page.id, 'print': theirs.print};
+          continue;
+        }
+        if (mark != null) continue;
+        check();
+        if (page.isEvent && addEvent != null && wantsEvents()) {
+          if (theirs.start == null) continue;
+          final String key;
+          try {
+            key = await addEvent!(theirs.draft(), page.project);
+          } catch (e) {
+            problem = e;
+            readAgain = true;
+            continue;
+          }
+          final mine = eventRow(key);
+          // Without a print the row is written again if this stops here.
+          final link = eventLinks[key] = {'page': page.id, 'print': ''};
+          await patch(page.id, {
+            'properties': _toNotion(mine, titleKey, '$_eventMark$key'),
+          });
+          link['print'] = mine.print;
+          received++;
+          continue;
+        }
         final task = store.addTask(
           content: theirs.title,
           priority: theirs.priority ?? 4,
@@ -592,60 +773,85 @@ class NotionBridge {
         received++;
       }
 
-      final tasks = [
-        for (final t in store.tasks)
-          if (!links.containsKey(t.id)) t.id,
-      ];
-      final from = addDays(store.today, -_repeatsBack);
-      final until = addDays(store.today, _repeatsAhead);
-      final fresh =
-          [
-            for (final e in eventRows?.all ?? const <CalendarEvent>[])
-              if (!eventLinks.containsKey(e.key) &&
-                  (!e.isRepeating ||
-                      !e.start.isBefore(from) && e.start.isBefore(until)))
-                e,
-            // What comes next first, then the past backwards.
-          ]..sort((a, b) {
-            final (pastA, pastB) = (
-              a.end.isBefore(store.today),
-              b.end.isBefore(store.today),
-            );
-            if (pastA != pastB) return pastA ? 1 : -1;
-            return pastA
-                ? b.start.compareTo(a.start)
-                : a.start.compareTo(b.start);
-          });
-      final total = tasks.length + fresh.length;
-
       Future<Json> make(_Row row, String mark) async {
         check();
-        final page = await api.call('POST', 'pages', {
-          'parent': {'type': 'data_source_id', 'data_source_id': id},
-          'properties': _toNotion(row, titleKey, mark, done: false),
-        });
+        final page = await api.create(
+          id,
+          mark,
+          _toNotion(row, titleKey, mark, done: false),
+        );
         sent++;
-        onProgress?.call(++created, total);
-        // iOS can end the app at any time during a long first run.
-        if (created % 25 == 0) save();
-        return {'page': page['id'], 'print': row.print};
+        return {'page': page, 'print': row.print};
       }
 
-      for (final task in tasks) {
+      Future<void> addRowOf(String task) async {
         final t = store.task(task);
-        if (t == null || links.containsKey(t.id)) continue;
+        if (t == null || links.containsKey(t.id)) return;
         final link = await make(row(t), t.id);
         links[store.resolve(t.id)] = link;
       }
-      for (final e in fresh) {
-        final now = eventRows!.event(e.key!);
-        if (now == null) continue;
-        eventLinks[e.key!] = await make(
-          _Row.event(now, eventRows.calendarName(e.key!), locked: locked),
-          '$_eventMark${e.key}',
-        );
+
+      Future<void> addRowOfEvent(String key) async {
+        if (!wantsEvents() || eventRows!.event(key) == null) return;
+        eventLinks[key] = await make(eventRow(key), '$_eventMark$key');
       }
-      save(finished: true);
+
+      // What comes next first, then the past backwards.
+      final fresh = rowless()
+        ..sort((a, b) {
+          final (pastA, pastB) = (
+            a.end.isBefore(store.today),
+            b.end.isBefore(store.today),
+          );
+          if (pastA != pastB) return pastA ? 1 : -1;
+          return pastA
+              ? b.start.compareTo(a.start)
+              : a.start.compareTo(b.start);
+        });
+      final jobs = [
+        for (final t in store.tasks)
+          if (!links.containsKey(t.id)) () => addRowOf(t.id),
+        for (final e in fresh) () => addRowOfEvent(e.key!),
+      ];
+      // Notion answers slower than it accepts requests, so three go at once.
+      var next = 0;
+      var failed = false;
+      var refused = 0;
+      Future<void> work() async {
+        while (!failed && next < jobs.length) {
+          try {
+            await jobs[next++]();
+          } on RequestRefused catch (e) {
+            problem = e;
+            if (e.status != 400 || ++refused > 5) {
+              failed = true;
+              rethrow;
+            }
+          } catch (_) {
+            failed = true;
+            rethrow;
+          }
+          onProgress?.call(++created, jobs.length);
+          // iOS can end the app at any time during a long first run.
+          if (created % 25 == 0) save();
+        }
+      }
+
+      await Future.wait([for (var i = 0; i < 3; i++) work()]);
+      check();
+      if (isFull && eventRows != null) {
+        final kept = {for (final l in eventLinks.values) l['page']};
+        store.saveModule('notion', {
+          ..._state,
+          'orphans': pages.values.any(
+            (p) =>
+                (p.mark?.startsWith(_eventMark) ?? false) &&
+                !kept.contains(p.id),
+          ),
+        });
+      }
+      save(finished: !readAgain);
+      if (problem != null) throw problem!;
     } catch (_) {
       // Links made before a failure must be kept, or rows would double.
       save();
@@ -678,14 +884,14 @@ class _Page {
 
     final from = at(start);
     final to = at(date?['end']);
-    final isEvent = mark?.startsWith(NotionBridge._eventMark) ?? false;
+    final isLinkedEvent = mark?.startsWith(NotionBridge._eventMark) ?? false;
     row = _Row(
       title: title ?? '',
       locked: locked,
       start: from,
       end: from != null && to != null && to.isAfter(from) ? to : null,
       timed: timed,
-      priority: isEvent ? null : _priority,
+      priority: isLinkedEvent ? null : _priority,
       labels: [
         for (final o
             in (_p['Labels'] as Map?)?['multi_select'] as List? ?? const [])
@@ -703,6 +909,9 @@ class _Page {
   late final bool readable;
 
   String get id => raw['id'] as String;
+  bool get isEvent =>
+      ((_p['Kind'] as Map?)?['select'] as Map?)?['name'] == 'Event';
+  String get project => NotionApi._plain((_p['Project'] as Map?)?['rich_text']);
   bool get done => (_p['Done'] as Map?)?['checkbox'] == true;
   int get _priority {
     final name = ((_p['Priority'] as Map?)?['select'] as Map?)?['name'];

@@ -138,6 +138,8 @@ bar has a spoken label. Values and labels use text colors.
 - Touch targets are at least 44 px, also where the visible control is smaller.
 - Show pressed, selected, disabled, loading, error and keyboard focus states
   where they apply. Style empty and error screens like filled ones.
+- Work that takes minutes shows how far it is and what happens when the user
+  leaves. An error disappears as soon as the next attempt starts.
 - Never communicate a state by color alone; add text, an icon or semantics.
 - Actions that only show an icon need a spoken label.
 - Everything a swipe or a long press offers must also be reachable without it.
