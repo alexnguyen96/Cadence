@@ -2713,10 +2713,15 @@ rule is a control and gets 10 px. Sheets use a 12 px top radius.
 
 **Buttons.** They follow Todoist's own. The main button is filled with `ink`; the
 second choice is `BlockButton(quiet: true)`, a grey fill without an outline, which
-gains one under Increase Contrast. Chips (`Pick`) keep a hairline outline. In
-Quick Add an empty chip is grey and named after its property. Once typed or
-picked, it shows the value in `ink` with a colored icon and a cross to clear it;
-do not repeat those values elsewhere in the sheet.
+gains one under Increase Contrast. Chips (`Pick`) keep a hairline outline.
+
+**Quick Add.** Its spacing follows Todoist's iPhone sheet: 16 px margins, a 17 px
+title with the 14 px description directly below, then one scrolling row of chips
+with 8 px between them, a hairline, and the project beside a round send button.
+Chips here are `compact`: 34 px high with a radius of 8 px, inside a 44 px touch
+area. An empty chip is grey and named after its property. Once typed or picked,
+it shows the value with a colored icon and a cross to clear it; dates also color
+their text. Do not repeat those values elsewhere in the sheet.
 
 **Press.** While held, a button changes its fill and shrinks to 97% with a slight
 spring back (`PressBox`, or `PressScale` for buttons styled by the theme). This is
@@ -2740,6 +2745,12 @@ the all-day row removes its time.
 **Charts.** One series in `ink`, bars at most 24 px wide with a 4 px rounded end
 and a square baseline, and hairline grid lines. A tap shows the exact value, and
 every bar has a spoken label. Values and labels use text colors.
+
+**Privacy.** Everything that hides or locks text is optional, off by default and
+switched in [privacy_screen.dart](../apps/cadence/lib/ui/privacy_screen.dart).
+Before something is locked, say what stays readable and what is lost with the
+key. Text that cannot be opened shows a lock and a short explanation, never the
+encrypted letters. `LockGate` covers the whole app, including sheets.
 
 **State.** Screens read the store through `context.store` and services through
 `context.app`. Cadence uses `ChangeNotifier`, without Riverpod or Shadcn, and

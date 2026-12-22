@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../integrations/apple_calendar.dart';
 import '../integrations/calendar_hub.dart';
 import '../integrations/google_calendar.dart';
 import '../integrations/notion.dart';
 import '../services/secrets.dart';
 import 'app_scope.dart';
+import 'caldav_connect.dart';
 import 'format.dart';
 import 'kit.dart';
 import 'task_detail.dart' show openLink;
@@ -19,43 +21,28 @@ class IntegrationsScreen extends StatelessWidget {
     final app = context.app;
     context.store;
     return ListenableBuilder(
-      listenable: Listenable.merge([app.calendars, app.notion]),
+      listenable: Listenable.merge([app.calendars, app.notion, app.caldav]),
       builder: (context, _) => Screen(
         title: const TwoTone('Connected', 'apps'),
         subtitle:
-            'Tasks go to a calendar of their own, called Cadence. Changes work '
-            'both ways, and your other calendars are only read.',
+            'Changes work both ways. Under Privacy you can lock your text or '
+            'hide titles before anything is sent.',
         children: [
-          _CalendarCard(
-            id: 'apple',
-            name: 'Apple Calendar',
-            about: app.calendars.apple == null ? 'Available on iPhone.' : 'Includes every account added in iOS Settings, also Google and Outlook.',
-            connect: app.calendars.apple == null
-                ? null
-                : app.calendars.connectApple,
-          ),
+          const _CalDavCard(),
           const Gap(14),
-          _CalendarCard(
-            id: 'google',
-            name: 'Google Calendar',
-            about:
-                'Connects directly to Google with your own client ID. '
-                'If the account is already in iOS Settings, Apple Calendar is easier.',
-            connect: () async {
-              final saved = await app.secrets.read(Secret.googleClient);
-              if (!context.mounted) return;
-              final id = await askText(
-                context,
-                title: 'Google',
-                second: 'client ID',
-                hint: '…apps.googleusercontent.com',
-                value: saved ?? '',
-                action: 'Continue to Google',
-              );
-              if (id != null) await app.calendars.connectGoogle(id);
-            },
-          ),
+          const _GoogleCard(),
           const Gap(14),
+          if (app.calendars.apple != null) ...[
+            _CalendarCard(
+              id: 'apple',
+              name: 'Apple Calendar',
+              about:
+                  'Every account in the settings of this $deviceName, such as '
+                  'iCloud and Outlook.',
+              connect: app.calendars.connectApple,
+            ),
+            const Gap(14),
+          ],
           const _NotionCard(),
         ],
       ),
@@ -69,11 +56,17 @@ class _CalendarCard extends StatefulWidget {
     required this.name,
     required this.about,
     required this.connect,
+    this.action = 'Connect',
+    this.extra,
   });
   final String id;
   final String name;
   final String about;
-  final Future<void> Function()? connect;
+  final Future<void> Function() connect;
+  final String action;
+
+  /// Shown under the button while it is not connected.
+  final Widget? extra;
   @override
   State<_CalendarCard> createState() => _CalendarCardState();
 }
@@ -98,7 +91,8 @@ class _CalendarCardState extends State<_CalendarCard> {
 
   @override
   Widget build(BuildContext context) {
-    final hub = context.app.calendars;
+    final app = context.app;
+    final hub = app.calendars;
     final on = hub.isConnected(widget.id);
     final error = _error ?? hub.errorOf(widget.id);
     final last = hub.lastRun(widget.id);
@@ -112,22 +106,31 @@ class _CalendarCardState extends State<_CalendarCard> {
           Text(widget.about, style: context.type.bodySmall),
           if (error != null) _ErrorText(error),
           const Gap(10),
-          if (!on)
+          if (!on) ...[
             BlockButton(
-              'Connect',
+              widget.action,
               busy: _busy,
-              onPressed: widget.connect == null
-                  ? null
-                  : () => _run(widget.connect!),
-            )
-          else ...[
+              onPressed: () => _run(widget.connect),
+            ),
+            ?widget.extra,
+          ] else ...[
+            if (last != null)
+              Text(
+                'Synced ${context.time(last)}',
+                style: context.type.bodySmall,
+              ),
             SwitchLine(
-              title: 'Sync tasks both ways',
-              subtitle: hub.mirrors(widget.id)
-                  ? last == null
-                        ? 'Not synced yet'
-                        : 'Synced ${context.time(last)}'
-                  : 'Creates a calendar named Cadence',
+              title: 'Keep events in Cadence',
+              subtitle:
+                  'You can edit them here, and they stay after you disconnect',
+              value: hub.imports(widget.id),
+              onChanged: _busy || hub.isBusy
+                  ? null
+                  : (v) => _run(() => hub.setImport(widget.id, v)),
+            ),
+            SwitchLine(
+              title: 'Put my tasks in this calendar',
+              subtitle: 'In a calendar of their own, named Cadence',
               value: hub.mirrors(widget.id),
               onChanged: _busy || hub.isBusy
                   ? null
@@ -153,16 +156,270 @@ class _CalendarCardState extends State<_CalendarCard> {
                       : () => _run(() async {
                           await hub.sync();
                           await hub.reload();
+                          await app.notion.sync();
                         }),
                 ),
                 PlusAction(
                   'Disconnect',
                   icon: LucideIcons.x,
-                  onPressed: () => _run(() => hub.disconnect(widget.id)),
+                  onPressed: () => _run(() async {
+                    final kept = hub.dataOf(widget.id);
+                    await hub.disconnect(widget.id);
+                    if (context.mounted && kept.events + kept.tasks > 0) {
+                      toast(context, 'Your events stay in Cadence');
+                    }
+                  }),
                 ),
               ],
             ),
           ],
+          _KeptData(id: widget.id, name: widget.name),
+        ],
+      ),
+    );
+  }
+}
+
+/// What a calendar brought into the app, with a way to delete it at any time.
+class _KeptData extends StatelessWidget {
+  const _KeptData({required this.id, required this.name});
+  final String id;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.app;
+    final data = app.calendars.dataOf(id);
+    if (data.events + data.tasks == 0) return const SizedBox();
+    final what = [
+      if (data.events > 0) plural(data.events, 'event'),
+      if (data.tasks > 0) plural(data.tasks, 'task'),
+    ].join(' and ');
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Line(
+        title: 'Delete $name data',
+        subtitle: '$what in Cadence',
+        icon: LucideIcons.trash2,
+        onTap: () async {
+          final messenger = ScaffoldMessenger.of(context);
+          final ok = await confirm(
+            context,
+            title: 'Delete $what?',
+            body: [
+              'They are removed from Cadence. $name keeps its own copy.',
+              if (app.calendars.isConnected(id))
+                'This also disconnects $name, or they would come right back.',
+              if (data.tasks > 0)
+                'The tasks are removed from the other services your task list '
+                    'syncs with too.',
+              if (app.notion.isActive && data.events > 0)
+                'Rows already in Notion stay there.',
+            ].join('\n\n'),
+            action: 'Delete from Cadence',
+          );
+          if (!ok) return;
+          await app.deleteCalendarData(id);
+          toastOn(messenger, 'Deleted $what');
+        },
+      ),
+    );
+  }
+}
+
+/// Google Calendar, by signing in or through the accounts of the system.
+class _GoogleCard extends StatelessWidget {
+  const _GoogleCard();
+
+  Future<void> _signIn(BuildContext context) async {
+    final hub = context.app.calendars;
+    final client = await hub.googleClient();
+    if (client != null) return hub.connectGoogle(client);
+    if (!context.mounted) return;
+    // Without a registration of its own the app cannot open Google's page.
+    if (hub.apple == null) return _ownClient(context);
+    await _system(context);
+  }
+
+  static Future<void> _ownClient(BuildContext context) async {
+    final app = context.app;
+    final saved = await app.secrets.read(Secret.googleClient);
+    if (!context.mounted) return;
+    final id = await askText(
+      context,
+      title: 'Google',
+      second: 'client ID',
+      note:
+          'From your own project in the Google Cloud console, of the type iOS. '
+          'The guide in the README shows each step.',
+      hint: '…apps.googleusercontent.com',
+      value: saved ?? '',
+      action: 'Continue to Google',
+    );
+    if (id != null) await app.calendars.connectGoogle(id);
+  }
+
+  /// The system signs in to Google and Cadence uses that account.
+  static Future<void> _system(BuildContext context) async {
+    final hub = context.app.calendars;
+    final accounts = await AppleCalendar.accounts();
+    if (!context.mounted) return;
+    String? chosen;
+    bool isGoogle(String name) =>
+        RegExp('google|gmail', caseSensitive: false).hasMatch(name);
+    accounts.sort((a, b) => (isGoogle(b) ? 1 : 0) - (isGoogle(a) ? 1 : 0));
+    await showSheet<void>(
+      context,
+      (sheet) => SheetBody(
+        title: 'Sign in with',
+        second: 'Google',
+        children: [
+          Text(
+            'This $deviceName signs in to Google for you:\n\n'
+            '1. Open the Settings app, then Apps, Calendar, Calendar '
+            'Accounts, Add Account, Google.\n'
+            '2. Sign in and leave Calendars switched on.\n'
+            '3. Come back and choose the account here.',
+            style: sheet.type.bodySmall,
+          ),
+          const Gap(12),
+          for (final name in accounts)
+            Line(
+              title: name,
+              subtitle: isGoogle(name) ? 'Google account' : null,
+              icon: LucideIcons.circleUserRound,
+              onTap: () {
+                chosen = name;
+                Navigator.of(sheet).pop();
+              },
+            ),
+        ],
+      ),
+    );
+    if (chosen != null) await hub.connectSystemGoogle(chosen!);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hub = context.app.calendars;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _CalendarCard(
+          id: 'google',
+          name: 'Google Calendar',
+          about: hub.isConnected('google')
+              ? hub.tasksNote ??
+                    (hub.systemGoogle == null
+                        ? 'Events and Google Tasks sync both ways.'
+                        : 'Signed in through ${hub.systemGoogle} in Settings. '
+                              'Google Tasks need the direct sign-in.')
+              : 'Brings your events into Cadence and puts your tasks in a '
+                    'calendar named Cadence.',
+          action: 'Sign in with Google',
+          connect: () => _signIn(context),
+          extra: _GoogleWays(
+            own: () => _ownClient(context),
+            system: hub.apple == null ? null : () => _system(context),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GoogleWays extends StatelessWidget {
+  const _GoogleWays({required this.own, this.system});
+  final Future<void> Function() own;
+  final Future<void> Function()? system;
+
+  @override
+  Widget build(BuildContext context) {
+    void run(Future<void> Function() action) {
+      final messenger = ScaffoldMessenger.of(context);
+      action().catchError(
+        (Object e) => toastOn(messenger, CalendarHub.describe(e)),
+      );
+    }
+
+    return Wrap(
+      spacing: 16,
+      children: [
+        if (system != null)
+          PlusAction(
+            'Account from Settings',
+            icon: LucideIcons.smartphone,
+            onPressed: () => run(system!),
+          ),
+        PlusAction(
+          'Use my client ID',
+          icon: LucideIcons.keyRound,
+          onPressed: () => run(own),
+        ),
+      ],
+    );
+  }
+}
+
+/// Nextcloud, Tasks.org and every other CalDAV server.
+class _CalDavCard extends StatelessWidget {
+  const _CalDavCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final link = context.app.caldav;
+    final last = link.lastRun;
+    return LineCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CardTitle(
+            LucideIcons.server,
+            link.isActive ? link.name : 'Nextcloud, Tasks.org, CalDAV',
+            link.isActive,
+          ),
+          const Gap(6),
+          Text(
+            link.isActive
+                ? 'Projects and lists on ${link.host} stay the same on both '
+                      'sides.'
+                : 'Keeps your projects as task lists on a server you choose. '
+                      'Tasks.org and other apps can use the same lists.',
+            style: context.type.bodySmall,
+          ),
+          if (link.error != null) _ErrorText(link.error!),
+          for (final note in link.notes) _ErrorText(note),
+          if (link.isBusy)
+            const Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: LinearProgressIndicator(minHeight: 3),
+            ),
+          const Gap(10),
+          if (!link.isActive)
+            BlockButton(
+              'Choose a service',
+              onPressed: () => connectCalDav(context),
+            )
+          else
+            Wrap(
+              spacing: 16,
+              children: [
+                PlusAction(
+                  link.isBusy
+                      ? 'Syncing'
+                      : last == null
+                      ? 'Sync now'
+                      : 'Synced ${context.time(last)}, sync now',
+                  icon: LucideIcons.refreshCw,
+                  onPressed: link.isBusy ? null : link.sync,
+                ),
+                PlusAction(
+                  'Disconnect',
+                  icon: LucideIcons.x,
+                  onPressed: link.disconnect,
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -240,7 +497,8 @@ class _NotionCardState extends State<_NotionCard> {
           const Gap(6),
           Text(
             notion.isActive
-                ? 'Tasks sync with ${notion.databaseName}. New rows become tasks.'
+                ? 'Tasks and kept events sync with ${notion.databaseName}. New '
+                      'rows become tasks.'
                 : 'Syncs tasks with one Notion database. Missing columns are added, yours stay as they are.',
             style: context.type.bodySmall,
           ),

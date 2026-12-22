@@ -13,4 +13,8 @@ class _WebStorage implements Storage {
   @override
   Future<void> write(String name, String contents) async =>
       web.window.localStorage.setItem('cadence.$name', contents);
+
+  @override
+  Future<void> delete(String name) async =>
+      web.window.localStorage.removeItem('cadence.$name');
 }

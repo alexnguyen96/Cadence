@@ -65,6 +65,8 @@ List<Notice> planNotices(AppStore store, FocusController focus) {
     );
   }
 
+  final hide = store.setting<bool>('hide_notices') == true;
+
   if (store.setting<bool>('notify_focus') != false) {
     for (final (i, end) in focus.upcoming().indexed) {
       add(
@@ -72,7 +74,7 @@ List<Notice> planNotices(AppStore store, FocusController focus) {
         end.at,
         end.phase == FocusPhase.work ? 'Focus complete' : 'Break is over',
         end.phase == FocusPhase.work
-            ? focus.task?.title ?? 'Time for a break.'
+            ? (hide ? null : focus.task?.title) ?? 'Time for a break.'
             : 'Ready for the next round?',
         'focus',
         inForeground: false,
@@ -93,9 +95,9 @@ List<Notice> planNotices(AppStore store, FocusController focus) {
       add(
         'task${t.id}${at.millisecondsSinceEpoch}',
         at,
-        t.title,
+        hide ? 'Task reminder' : t.title,
         due == null || !due.hasTime
-            ? store.project(t.projectId)?.name ?? 'Reminder'
+            ? (hide ? null : store.project(t.projectId)?.name) ?? 'Reminder'
             : due.date.isAfter(at)
             ? 'Starts in ${due.date.difference(at).inMinutes} min'
             : 'Starts now',
@@ -113,7 +115,7 @@ List<Notice> planNotices(AppStore store, FocusController focus) {
       add(
         'habit${h.id}${isoDate(day)}',
         DateTime(day.year, day.month, day.day, minutes ~/ 60, minutes % 60),
-        '${h.icon} ${h.name}',
+        hide ? 'Habit reminder' : '${h.icon} ${h.name}',
         h.streak(store.today) > 1
             ? 'Keep your ${h.streak(store.today)}-day streak going.'
             : 'Time for your habit.',

@@ -7,23 +7,33 @@ import 'calendar_bridge.dart';
 
 /// iOS calendars through EventKit: iCloud, plus any Google, Outlook or CalDAV
 /// account added in the iOS Settings app.
-class AppleCalendar implements CalendarBackend {
-  const AppleCalendar();
+class AppleCalendar implements ImportBackend {
+  const AppleCalendar({this.id = 'apple', this.account});
   static const _api = Eventide();
 
   @override
-  String get id => 'apple';
+  final String id;
+
+  /// Limits it to one account, such as a Google account that iOS signs in to.
+  final String? account;
+
+  /// The accounts iOS knows, by name.
+  static Future<List<String>> accounts() async => {
+    for (final c in await _api.retrieveCalendars(onlyWritableCalendars: false))
+      c.account.name,
+  }.toList();
 
   @override
   Future<List<CalendarInfo>> calendars() async => [
     for (final c in await _api.retrieveCalendars(onlyWritableCalendars: false))
-      CalendarInfo(
-        id: c.id,
-        name: c.title,
-        color: c.color.toARGB32(),
-        account: c.account.name,
-        writable: c.isWritable,
-      ),
+      if (account == null || c.account.name == account)
+        CalendarInfo(
+          id: c.id,
+          name: c.title,
+          color: c.color.toARGB32(),
+          account: c.account.name,
+          writable: c.isWritable,
+        ),
   ];
 
   @override
@@ -51,7 +61,10 @@ class AppleCalendar implements CalendarBackend {
         final lastDay = dateOnly(end.subtract(const Duration(seconds: 1)));
         out.add(
           CalendarEvent(
-            id: e.id,
+            // Every occurrence of a repeating event has the same id.
+            id: e.originalInstanceDate == null
+                ? e.id
+                : '${e.id}@${e.originalInstanceDate!.millisecondsSinceEpoch}',
             calendarId: id,
             title: e.title,
             start: e.isAllDay ? dateOnly(start) : start,
@@ -64,7 +77,9 @@ class AppleCalendar implements CalendarBackend {
             allDay: e.isAllDay,
             color: colors[id]!,
             notes: e.description ?? '',
-            isRepeating: e.recurrenceRule != null,
+            place: e.location ?? '',
+            isRepeating:
+                e.recurrenceRule != null || e.originalInstanceDate != null,
             handle: e,
           ),
         );
@@ -73,12 +88,69 @@ class AppleCalendar implements CalendarBackend {
     return out;
   }
 
+  static const _pastYears = 10;
+
+  /// Everything once a day, and only the weeks around today in between.
   @override
-  Future<String> createCalendar(String name) async =>
-      (await _api.createCalendar(
-        title: name,
-        color: const Color(0xFF25262B),
-      )).id;
+  Future<EventPull> pull(String calendar, String? cursor, DateTime now) async {
+    final today = isoDate(now);
+    if (cursor == today) {
+      final from = addDays(dateOnly(now), -30);
+      final to = addDays(dateOnly(now), 120);
+      return (
+        events: await _started(from, to, calendar),
+        gone: const <String>{},
+        isFull: true,
+        from: from,
+        to: to,
+        cursor: today,
+      );
+    }
+    // EventKit cuts a request off after four years.
+    final first = DateTime(now.year - _pastYears);
+    final out = <CalendarEvent>[];
+    var from = first;
+    final end = DateTime(now.year + 2, now.month, now.day);
+    while (from.isBefore(end)) {
+      var to = DateTime(from.year + 3);
+      if (to.isAfter(end)) to = end;
+      out.addAll(await _started(from, to, calendar));
+      from = to;
+    }
+    return (
+      events: out,
+      gone: const <String>{},
+      isFull: true,
+      from: first,
+      to: end,
+      cursor: today,
+    );
+  }
+
+  /// Events that begin in the range, so neighbouring ranges do not overlap.
+  Future<List<CalendarEvent>> _started(
+    DateTime from,
+    DateTime to,
+    String calendar,
+  ) async => [
+    for (final e in await events(from, to, [calendar]))
+      if (!e.start.isBefore(from) && e.start.isBefore(to)) e,
+  ];
+
+  @override
+  Future<String> createCalendar(String name) async {
+    ETAccount? home;
+    if (account != null) {
+      for (final a in await _api.retrieveAccounts()) {
+        if (a.name == account) home = a;
+      }
+    }
+    return (await _api.createCalendar(
+      title: name,
+      color: const Color(0xFF25262B),
+      account: home,
+    )).id;
+  }
 
   // The next midnight would stretch an all-day event over a second day.
   static DateTime _end(EventDraft d) => d.allDay
@@ -96,19 +168,59 @@ class AppleCalendar implements CalendarBackend {
         description: d.notes,
       )).id;
 
+  /// The event's own id, and which occurrence of it is meant.
+  static (String, DateTime?) _address(CalendarEvent e) {
+    final at = e.id.lastIndexOf('@');
+    final time = at < 0 ? null : int.tryParse(e.id.substring(at + 1));
+    return time == null
+        ? (e.id, null)
+        : (e.id.substring(0, at), DateTime.fromMillisecondsSinceEpoch(time));
+  }
+
   @override
-  Future<void> update(CalendarEvent event, EventDraft d) async {
+  Future<void> update(
+    CalendarEvent event,
+    EventDraft d, {
+    Set<String>? only,
+  }) async {
+    bool has(String field) => only == null || only.contains(field);
+    var handle = event.handle as ETEvent?;
+    if (handle == null) {
+      // Kept in the app without the system's object, which has details the
+      // app does not store. The day may have changed, so look around it.
+      final (id, _) = _address(event);
+      for (final e in await _api.retrieveEvents(
+        calendarId: event.calendarId,
+        startDate: DateTime(event.start.year - 1, event.start.month),
+        endDate: DateTime(event.start.year + 2, event.start.month),
+      )) {
+        if (e.id == id) handle = e;
+      }
+      if (handle == null) throw const EventGone();
+    }
+    final (_, occurrence) = _address(event);
     await _api.updateEvent(
-      event.handle! as ETEvent,
-      title: d.title,
-      startDate: d.start,
-      endDate: _end(d),
-      isAllDay: d.allDay,
-      description: d.notes,
+      handle,
+      title: has('title') ? d.title : null,
+      startDate: has('time')
+          ? d.start
+          : occurrence == null
+          ? null
+          : event.start,
+      endDate: has('time') || occurrence != null ? _end(d) : null,
+      isAllDay: has('time') ? d.allDay : null,
+      description: has('notes') ? d.notes : null,
+      originalInstanceDate: occurrence,
     );
   }
 
   @override
-  Future<void> delete(CalendarEvent event) =>
-      _api.deleteEvent(eventId: event.id);
+  Future<void> delete(CalendarEvent event) async {
+    final (id, occurrence) = _address(event);
+    try {
+      await _api.deleteEvent(eventId: id, originalInstanceDate: occurrence);
+    } on ETNotFoundException {
+      throw const EventGone();
+    }
+  }
 }

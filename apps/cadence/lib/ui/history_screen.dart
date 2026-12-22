@@ -163,7 +163,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final action = '${e['event_type']}';
     return Line(
       title: plain(
-        '${extra['content'] ?? extra['name'] ?? extra['last_content'] ?? kind}',
+        context.store.openText(
+          '${extra['content'] ?? extra['name'] ?? extra['last_content'] ?? kind}',
+        ),
       ),
       subtitle: [
         '${kind[0].toUpperCase()}${kind.substring(1)} $action',

@@ -96,6 +96,9 @@ class Task {
   String get content => raw['content'] as String? ?? '';
   String get description => raw['description'] as String? ?? '';
 
+  /// Locked with a key this device does not have.
+  bool get isShut => raw['_text'] == 'shut';
+
   /// Todoist marks a task as uncompletable by prefixing it with an asterisk.
   bool get isUncompletable => content.startsWith('* ');
   String get title => isUncompletable ? content.substring(2) : content;
@@ -160,7 +163,7 @@ class Task {
   List<String> get blockedBy =>
       ((local['blocked_by'] as List?) ?? const []).cast<String>();
 
-  /// Fields that exist only on this device, for the "stored on iPhone" hint.
+  /// Fields that exist only on this device, for the "kept here" hint.
   List<String> get deviceOnlyFields => [
     if (raw['deadline'] == null && local['deadline'] != null) 'deadline',
     if (raw['duration'] == null && local['duration'] != null) 'duration',

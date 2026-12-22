@@ -53,9 +53,9 @@ class BrowseScreen extends StatelessWidget {
     ];
     return Screen(
       title: const TwoTone('Browse', 'everything'),
-      subtitle: store.isDemo
-          ? 'Sample data'
-          : store.user['full_name'] as String?,
+      subtitle: store.isSignedIn
+          ? store.user['full_name'] as String?
+          : store.planName,
       onRefresh: store.isSignedIn ? store.sync : null,
       actions: [
         QuietIcon(
@@ -109,7 +109,7 @@ class BrowseScreen extends StatelessWidget {
         for (final (:project, :depth) in store.projectTree)
           Line(
             title: project.name,
-            subtitle: project.isLocalOnly ? 'On this iPhone' : null,
+            subtitle: project.isLocalOnly ? 'On this $deviceName' : null,
             icon: project.isShared ? LucideIcons.users : LucideIcons.hash,
             iconColor: projectColor(project),
             indent: depth * 20,

@@ -56,7 +56,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
       if (project.isShared || project.isLocalOnly)
         Tooltip(
           message: project.isLocalOnly
-              ? 'Kept on this iPhone: your plan’s project limit is reached. '
+              ? 'Kept on this $deviceName: your plan’s project limit is reached. '
                     'Its tasks are in your Todoist Inbox.'
               : 'Shared project',
           child: Icon(
@@ -362,6 +362,10 @@ Future<void> projectMenu(BuildContext context, Project p) {
             title: 'Invite to',
             second: 'project',
             hint: 'Email address',
+            note: store.isVaultOn
+                ? 'The people you invite do not have your key, so Todoist will '
+                      'hold this project in readable form.'
+                : null,
             action: 'Send invitation',
           );
           if (email == null) return;
@@ -519,7 +523,7 @@ class _ProjectEditorState extends State<_ProjectEditor> {
             padding: const EdgeInsets.only(top: 10),
             child: Text(
               'Your ${store.planName} plan is at its project limit. This '
-              'project will live on this iPhone, and its tasks will be stored '
+              'project will live on this $deviceName, and its tasks will be stored '
               'in your Todoist Inbox.',
               style: context.type.bodySmall,
             ),

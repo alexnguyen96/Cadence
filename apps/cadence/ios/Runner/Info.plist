@@ -29,9 +29,13 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Cadence shows your events beside your tasks and keeps a Cadence calendar in sync.</string>
+	<string>Cadence shows and edits the events of the calendars you choose, and can keep your tasks in a calendar named Cadence.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>Cadence shows your events beside your tasks and keeps a Cadence calendar in sync.</string>
+	<string>Cadence shows and edits the events of the calendars you choose, and can keep your tasks in a calendar named Cadence.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Cadence can ask for Face ID before it shows your tasks.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Cadence can keep your tasks on a server in your own network, such as Nextcloud.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Cadence uses your location for reminders that fire when you arrive at or leave a place.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

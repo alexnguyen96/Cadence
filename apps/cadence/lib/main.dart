@@ -4,6 +4,7 @@ import 'data/storage.dart';
 import 'services/services.dart';
 import 'ui/app_scope.dart';
 import 'ui/kit.dart';
+import 'ui/lock_gate.dart';
 import 'ui/onboarding.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
@@ -30,10 +31,7 @@ class _CadenceAppState extends State<CadenceApp> {
     super.initState();
     _life = AppLifecycleListener(
       onResume: widget.services.resumed,
-      // Nothing typed may be lost if iOS ends the app in the background.
-      onHide: () => widget.services.store.isLoaded
-          ? widget.services.store.saveNow()
-          : null,
+      onHide: widget.services.saveNow,
     );
   }
 
@@ -71,7 +69,8 @@ class _CadenceAppState extends State<CadenceApp> {
             highContrast: true,
           ),
           themeAnimationDuration: Motion.state,
-          builder: (context, child) => DismissKeyboard(child: child!),
+          builder: (context, child) =>
+              LockGate(child: DismissKeyboard(child: child!)),
           home: !store.isLoaded
               ? const Scaffold()
               : store.mode == 'signed_out'

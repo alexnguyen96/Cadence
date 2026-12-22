@@ -5,14 +5,19 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
 import '../core/models.dart';
+import '../core/vault.dart';
 import '../data/storage.dart';
 import '../data/store.dart';
 import '../data/todoist_api.dart';
 import '../data/todoist_auth.dart';
 import '../focus/focus_controller.dart';
 import '../integrations/apple_calendar.dart';
+import '../integrations/caldav_link.dart';
 import '../integrations/calendar_hub.dart';
+import '../integrations/event_store.dart';
+import '../integrations/integration_exception.dart';
 import '../integrations/notion.dart';
+import 'app_lock.dart';
 import 'demo.dart';
 import 'notifier.dart';
 import 'secrets.dart';
@@ -22,16 +27,20 @@ import 'sounds.dart';
 class Services {
   Services({required this.storage, this.secrets = const KeychainSecrets()})
     : store = AppStore(storage: storage) {
+    lock = AppLock(store);
     focus = FocusController(store);
     feedback = FocusFeedback(store);
     focus.effects = feedback;
+    events = EventStore(storage);
     calendars = CalendarHub(
       store,
       secrets,
+      events: events,
       apple: Notifier.supported ? const AppleCalendar() : null,
       openAuth: _openAuth,
     );
-    notion = NotionLink(store, secrets);
+    notion = NotionLink(store, secrets, events);
+    caldav = CalDavLink(store, secrets);
     notifier = Notifier(
       store,
       focus,
@@ -42,20 +51,29 @@ class Services {
   final Storage storage;
   final SecretStore secrets;
   final AppStore store;
+  late final AppLock lock;
   late final FocusController focus;
   late final FocusFeedback feedback;
+  late final EventStore events;
   late final CalendarHub calendars;
   late final NotionLink notion;
+  late final CalDavLink caldav;
   late final Notifier notifier;
 
   /// The last notification payload the user tapped.
   final opened = ValueNotifier<String?>(null);
 
   DateTime? _seenSync;
+  int _seenEdits = 0;
   Timer? _bridgeTimer;
 
   Future<void> start() async {
+    final code = await secrets.read(Secret.vault);
+    if (code != null) store.vault = Vault.fromCode(code);
+    await events.load();
     await store.load();
+    lock.start();
+    _shield();
     if (store.isSignedIn) {
       final saved = await secrets.read(Secret.todoist);
       if (saved == null) {
@@ -77,14 +95,19 @@ class Services {
   }
 
   Future<void> _startIntegrations() async {
-    for (final step in [notifier.start, calendars.start, notion.start]) {
+    for (final step in [
+      notifier.start,
+      caldav.start,
+      calendars.start,
+      notion.start,
+    ]) {
       try {
         await step();
       } catch (e) {
         debugPrint('Start: $e');
       }
     }
-    _bridgeSoon();
+    bridgeSoon();
   }
 
   /// Shows a login page in the system's browser sheet and returns the address
@@ -126,11 +149,114 @@ class Services {
     unawaited(store.sync());
   }
 
+  /// Calendar events and the daily backups stay on the device.
   Future<void> signOut() async {
     focus.stop();
     // First, so a renewal still running cannot save the session again.
     await store.signOut();
     await secrets.write(Secret.todoist, null);
+    // Its links are gone, so connecting again has to start over.
+    if (caldav.isActive) await caldav.disconnect();
+  }
+
+  /// Leaves nothing behind but the choice of theme and similar settings.
+  Future<void> eraseAll() async {
+    await signOut();
+    for (final id in ['google', 'apple']) {
+      if (calendars.isConnected(id)) await calendars.disconnect(id);
+    }
+    if (notion.hasToken) await notion.disconnect();
+    events.clear();
+    await events.save();
+    store.vault = null;
+    for (final secret in Secret.values) {
+      await secrets.write(secret, null);
+    }
+    for (final name in [
+      for (var day = 1; day <= 7; day++) 'backup-$day',
+      'state-damaged',
+      'events-damaged',
+    ]) {
+      await storage.delete(name);
+    }
+    await store.saveNow();
+  }
+
+  // --------------------------------------------------------------- privacy
+
+  /// Applies the settings the operating system has to know about.
+  void _shield() {
+    unawaited(
+      PrivacyShield.cover(
+        store.setting<bool>('cover') ?? store.setting<bool>('app_lock') == true,
+      ),
+    );
+    unawaited(
+      PrivacyShield.skipBackup(store.setting<bool>('skip_backup') == true),
+    );
+  }
+
+  void setShield(String key, bool on) {
+    store.setSetting(key, on);
+    _shield();
+  }
+
+  /// Makes a new key. The caller must show its code to the user.
+  Future<Vault> createVault() async {
+    final vault = Vault.create();
+    await secrets.write(Secret.vault, vault.code);
+    store.vault = vault;
+    return vault;
+  }
+
+  /// Takes a key made on another device.
+  Future<void> enterVault(String code) async {
+    final vault = Vault.fromCode(code);
+    await secrets.write(Secret.vault, vault.code);
+    await store.useVault(vault);
+    bridgeSoon();
+  }
+
+  Future<void> forgetVault() async {
+    await secrets.write(Secret.vault, null);
+    await store.useVault(null);
+  }
+
+  /// A backup for sharing, locked when the user asked for that.
+  String exportBackup() {
+    final text = jsonEncode(store.exportLocal());
+    final vault = store.vault;
+    return vault == null || store.setting<bool>('lock_backup') != true
+        ? text
+        : vault.seal(text, 'backup', block: 1024);
+  }
+
+  /// Throws a [FormatException] with a message for the user.
+  void importBackup(String text) {
+    var body = text.trim();
+    if (Vault.isSealed(body)) {
+      final clear = store.vault?.open(body, 'backup');
+      if (clear == null) {
+        throw const FormatException(
+          'This backup is locked with another key. Enter its recovery code '
+          'under Privacy first.',
+        );
+      }
+      body = clear;
+    }
+    final Json backup;
+    try {
+      backup = (jsonDecode(body) as Map).cast();
+    } catch (_) {
+      throw const FormatException('This is not a Cadence backup');
+    }
+    restore(backup);
+  }
+
+  /// Uses the app without any account.
+  void startLocal() {
+    store.startLocal();
+    focus.reload();
   }
 
   void startDemo() {
@@ -142,7 +268,7 @@ class Services {
     focus.tick();
     if (store.isSignedIn) unawaited(store.sync());
     unawaited(calendars.reload());
-    _bridgeSoon();
+    bridgeSoon();
     _backup();
   }
 
@@ -150,18 +276,40 @@ class Services {
     // Bridges follow every successful Todoist sync, not every keystroke.
     if (store.lastSync != _seenSync) {
       _seenSync = store.lastSync;
-      _bridgeSoon();
+      bridgeSoon();
       _backup();
+    }
+    // Without an account there is no sync to follow, only a pause in editing.
+    if (store.isLocal && store.edits != _seenEdits) {
+      _seenEdits = store.edits;
+      bridgeSoon(const Duration(seconds: 8));
     }
   }
 
-  void _bridgeSoon() {
+  /// Syncs the connected apps after a pause in editing.
+  void bridgeSoon([Duration delay = const Duration(seconds: 3)]) {
     _bridgeTimer?.cancel();
-    _bridgeTimer = Timer(const Duration(seconds: 3), () async {
-      if (store.mode == 'signed_out') return;
+    _bridgeTimer = Timer(delay, () async {
+      if (store.mode == 'signed_out' || store.shutCount > 0) return;
+      // Lists of tasks first, so what they bring in reaches the others.
+      await caldav.sync();
       await calendars.sync();
       await notion.sync();
     });
+  }
+
+  /// Deletes what a calendar brought in. The calendar itself keeps it, and so
+  /// does Notion.
+  Future<void> deleteCalendarData(String id) async {
+    final keys = await calendars.deleteData(id);
+    NotionBridge.forgetEvents(store, keys);
+  }
+
+  /// Nothing typed may be lost if the system ends the app in the background.
+  Future<void> saveNow() async {
+    if (!store.isLoaded) return;
+    await store.saveNow();
+    await events.save();
   }
 
   // --------------------------------------------------------------- backups
@@ -205,10 +353,11 @@ class Services {
 
 /// The Notion connection and its last outcome.
 class NotionLink extends ChangeNotifier {
-  NotionLink(this.store, this.secrets);
+  NotionLink(this.store, this.secrets, this.events);
 
   final AppStore store;
   final SecretStore secrets;
+  final EventStore events;
   NotionApi? _api;
   bool _busy = false;
   String? error;
@@ -256,7 +405,7 @@ class NotionLink extends ChangeNotifier {
     _busy = true;
     notifyListeners();
     try {
-      await NotionBridge(store, _api!).run(
+      await NotionBridge(store, _api!, events: events).run(
         onProgress: (done, total) {
           progress = (done, total);
           notifyListeners();
@@ -264,6 +413,8 @@ class NotionLink extends ChangeNotifier {
       );
       error = null;
       store.setSetting('notion_run', DateTime.now().toIso8601String());
+    } on SyncStopped {
+      // Another account is in use now.
     } catch (e) {
       error = CalendarHub.describe(e);
     } finally {

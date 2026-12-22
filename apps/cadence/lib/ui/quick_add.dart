@@ -79,7 +79,6 @@ class _QuickAddState extends State<QuickAdd> {
   late int? _minutes = widget.minutes;
   late String? _projectId = widget.projectId;
   late String? _sectionId = widget.sectionId;
-  bool _showNote = false;
   String? _added;
   late QuickAddResult _result;
 
@@ -441,6 +440,7 @@ class _QuickAddState extends State<QuickAdd> {
     TokenKind.section: LucideIcons.cornerDownRight,
     TokenKind.assignee: LucideIcons.user,
     TokenKind.duration: LucideIcons.hourglass,
+    TokenKind.description: LucideIcons.list,
   };
 
   /// The properties of the new task. Like in Todoist, each chip shows its
@@ -460,7 +460,6 @@ class _QuickAddState extends State<QuickAdd> {
         ? _day
         : null;
     final minutes = r.durationMinutes ?? (due == null ? _minutes : null);
-    final note = _showNote || _note.text.isNotEmpty || r.description != null;
 
     Widget chip(
       String name,
@@ -468,13 +467,16 @@ class _QuickAddState extends State<QuickAdd> {
       VoidCallback onTap, {
       String? value,
       Color? color,
+      bool tintText = false,
       VoidCallback? onClear,
-    }) => Padding(
-      padding: const EdgeInsets.only(right: 6),
+    }) => _Reach(
+      onTap: onTap,
       child: Pick(
+        compact: true,
         label: value ?? name,
         icon: icon,
         iconColor: value == null ? null : color ?? c.ink,
+        textColor: tintText ? color : null,
         muted: value == null,
         onTap: onTap,
         onClear: value == null ? null : onClear,
@@ -500,6 +502,7 @@ class _QuickAddState extends State<QuickAdd> {
             : day.isBefore(store.today)
             ? c.danger
             : c.accent,
+        tintText: true,
         onClear: _clearDate,
       ),
       chip(
@@ -515,7 +518,7 @@ class _QuickAddState extends State<QuickAdd> {
       ),
       chip(
         'Reminder',
-        LucideIcons.bell,
+        LucideIcons.alarmClock,
         _pickReminder,
         value: switch (r.reminders) {
           [] => null,
@@ -527,18 +530,36 @@ class _QuickAddState extends State<QuickAdd> {
         },
         onClear: clear(TokenKind.reminder),
       ),
-      chip(
-        'Labels',
-        LucideIcons.tag,
-        _pickLabels,
-        value: switch (r.labels) {
-          [] => null,
-          [final name] => name,
-          _ => plural(r.labels.length, 'label'),
-        },
-        color: r.labels.length == 1 ? labelColor(store, r.labels.single) : null,
-        onClear: clear(TokenKind.label),
-      ),
+      // The rest stays behind the dots until it has a value.
+      if (r.labels.isNotEmpty)
+        chip(
+          'Labels',
+          LucideIcons.tag,
+          _pickLabels,
+          value: r.labels.length == 1
+              ? r.labels.single
+              : plural(r.labels.length, 'label'),
+          color: r.labels.length == 1
+              ? labelColor(store, r.labels.single)
+              : null,
+          onClear: clear(TokenKind.label),
+        ),
+      if (r.deadline != null)
+        chip(
+          'Deadline',
+          LucideIcons.target,
+          _pickDeadline,
+          value: 'Due by ${friendlyDay(r.deadline!, store.today)}',
+          onClear: clear(TokenKind.deadline),
+        ),
+      if (r.estimate != null)
+        chip(
+          'Estimate',
+          LucideIcons.timer,
+          _pickEstimate,
+          value: plural(r.estimate!, 'round'),
+          onClear: clear(TokenKind.estimate),
+        ),
       for (final t in r.tokens)
         if (_extras[t.kind] case final icon?
             when t.kind != TokenKind.duration || day == null)
@@ -546,38 +567,29 @@ class _QuickAddState extends State<QuickAdd> {
             t.text,
             icon,
             () => _drop([t]),
-            value: t.text.trim(),
+            value: t.kind == TokenKind.description
+                ? 'Description'
+                : t.text.trim(),
             onClear: () => _drop([t]),
           ),
-      chip(
-        'Deadline',
-        LucideIcons.target,
-        _pickDeadline,
-        value: r.deadline == null
-            ? null
-            : 'Due by ${friendlyDay(r.deadline!, store.today)}',
-        onClear: clear(TokenKind.deadline),
-      ),
-      chip(
-        'Estimate',
-        LucideIcons.timer,
-        _pickEstimate,
-        value: r.estimate == null ? null : plural(r.estimate!, 'round'),
-        onClear: clear(TokenKind.estimate),
-      ),
-      chip(
-        'Description',
-        LucideIcons.list,
-        () => setState(() => _showNote = !_showNote),
-        value: note ? 'Description' : null,
-        onClear: () {
-          _showNote = false;
-          _note.clear();
-          _drop(_tokens(const {TokenKind.description}));
-        },
+      _Reach(
+        onTap: _more,
+        child: Pick(
+          compact: true,
+          iconOnly: true,
+          label: 'More',
+          icon: LucideIcons.ellipsis,
+          onTap: _more,
+        ),
       ),
     ];
   }
+
+  void _more() => showActions(context, 'Add to task', [
+    SheetAction('Labels', LucideIcons.tag, _pickLabels),
+    SheetAction('Deadline', LucideIcons.target, _pickDeadline),
+    SheetAction('Focus estimate', LucideIcons.timer, _pickEstimate),
+  ]);
 
   @override
   Widget build(BuildContext context) {
@@ -595,9 +607,16 @@ class _QuickAddState extends State<QuickAdd> {
     final parent = widget.parentId == null
         ? null
         : store.task(widget.parentId!);
-    final preview = _result.date;
     final ready = lines.isNotEmpty;
+    final title = context.type.titleMedium?.copyWith(fontSize: 17);
+    const bare = InputDecoration(
+      isCollapsed: true,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+    );
 
+    // Sizes and gaps follow Todoist's own sheet on the iPhone.
     return SafeArea(
       top: false,
       child: Column(
@@ -606,29 +625,30 @@ class _QuickAddState extends State<QuickAdd> {
         children: [
           Flexible(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                Screen.side,
-                12,
-                Screen.side,
-                0,
-              ),
+              padding: const EdgeInsets.fromLTRB(_side, 20, _side, 28),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (parent != null)
-                    Text(
-                      'Sub-task of ${plain(parent.title)}',
-                      style: context.type.labelMedium,
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(
+                        'Sub-task of ${plain(parent.title)}',
+                        style: context.type.labelMedium,
+                      ),
                     ),
                   if (_added != null && !ready)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        _added!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.type.labelMedium?.copyWith(
-                          color: c.accent,
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _added!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.type.labelMedium?.copyWith(
+                            color: c.accent,
+                          ),
                         ),
                       ),
                     ),
@@ -641,52 +661,35 @@ class _QuickAddState extends State<QuickAdd> {
                     keyboardType: TextInputType.text,
                     textInputAction: TextInputAction.send,
                     textCapitalization: TextCapitalization.sentences,
-                    style: context.type.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
-                    decoration: InputDecoration(
+                    style: title,
+                    decoration: bare.copyWith(
                       hintText: 'Call Mum tomorrow 5pm p1 #Home',
-                      hintStyle: context.type.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w400,
-                        color: c.faint,
-                      ),
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                      hintStyle: title?.copyWith(color: c.faint),
                     ),
                     onChanged: (_) => setState(() {}),
                     onEditingComplete: () {},
                     onSubmitted: (_) => _save(),
                   ),
-                  if (_showNote)
-                    TextField(
-                      controller: _note,
-                      maxLines: 4,
-                      minLines: 1,
-                      style: context.type.bodySmall,
-                      decoration: const InputDecoration(
-                        hintText: 'Description',
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(vertical: 6),
-                      ),
+                  const SizedBox(height: 9),
+                  TextField(
+                    controller: _note,
+                    maxLines: 4,
+                    minLines: 1,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: context.type.bodySmall?.copyWith(
+                      fontSize: 14,
+                      color: c.ink,
                     ),
+                    decoration: bare.copyWith(
+                      hintText: 'Description',
+                      hintStyle: context.type.bodySmall?.copyWith(fontSize: 14),
+                    ),
+                  ),
                   if (lines.length > 1)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
+                      padding: const EdgeInsets.only(top: 9),
                       child: Text(
                         'Each line becomes its own task.',
-                        style: context.type.bodySmall,
-                      ),
-                    ),
-                  if (preview?.recurrence != null && lines.length < 2)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Text(
-                        'Repeats ${preview!.dueString}',
                         style: context.type.bodySmall,
                       ),
                     ),
@@ -694,73 +697,80 @@ class _QuickAddState extends State<QuickAdd> {
               ),
             ),
           ),
-          if (suggestions.isNotEmpty)
-            SizedBox(
-              height: 48,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Screen.side,
-                  vertical: 4,
-                ),
-                itemCount: suggestions.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 6),
-                itemBuilder: (_, i) => Pick(
-                  label: suggestions[i].text,
-                  icon: suggestions[i].icon,
-                  iconColor: suggestions[i].color,
-                  onTap: () => _accept(suggestions[i].text),
-                ),
-              ),
-            )
-          else
-            SizedBox(
-              height: 48,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Screen.side,
-                  vertical: 4,
-                ),
-                children: _chips(store, several: lines.length > 1),
-              ),
+          SizedBox(
+            height: 48,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: _side - 4),
+              children: suggestions.isEmpty
+                  ? _chips(store, several: lines.length > 1)
+                  : [
+                      for (final s in suggestions)
+                        _Reach(
+                          onTap: () => _accept(s.text),
+                          child: Pick(
+                            compact: true,
+                            label: s.text,
+                            icon: s.icon,
+                            iconColor: s.color,
+                            onTap: () => _accept(s.text),
+                          ),
+                        ),
+                    ],
             ),
+          ),
+          const SizedBox(height: 7),
           Divider(color: c.line),
           Padding(
-            padding: const EdgeInsets.fromLTRB(Screen.side - 8, 4, 12, 8),
+            padding: const EdgeInsets.fromLTRB(_side - 8, 4, _side - 6, 2),
             child: Row(
               children: [
                 Expanded(
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
+                    child: TextButton(
                       onPressed: widget.parentId == null ? _pickProject : null,
                       style: TextButton.styleFrom(
-                        foregroundColor: c.ink,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        foregroundColor: c.body,
                         disabledForegroundColor: c.body,
-                        textStyle: context.type.titleSmall,
+                        textStyle: context.type.labelMedium,
                       ),
-                      icon: Icon(
-                        project?.isInbox == true
-                            ? LucideIcons.inbox
-                            : LucideIcons.hash,
-                        size: 16,
-                        color: projectColor(project),
-                      ),
-                      label: Text(
-                        [
-                          _result.newProject ??
-                              store.project(_result.projectId)?.name ??
-                              project?.name ??
-                              'Inbox',
-                          _result.newSection ??
-                              store.sectionsById[_result.sectionId]?.name ??
-                              (_result.projectId == null
-                                  ? section?.name
-                                  : null),
-                        ].nonNulls.join(' / '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            project?.isInbox == true
+                                ? LucideIcons.inbox
+                                : LucideIcons.hash,
+                            size: 15,
+                            color: projectColor(project),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              [
+                                _result.newProject ??
+                                    store.project(_result.projectId)?.name ??
+                                    project?.name ??
+                                    'Inbox',
+                                _result.newSection ??
+                                    store
+                                        .sectionsById[_result.sectionId]
+                                        ?.name ??
+                                    (_result.projectId == null
+                                        ? section?.name
+                                        : null),
+                              ].nonNulls.join(' / '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (widget.parentId == null) ...[
+                            const SizedBox(width: 4),
+                            const Icon(LucideIcons.chevronDown, size: 13),
+                          ],
+                        ],
                       ),
                     ),
                   ),
@@ -773,17 +783,20 @@ class _QuickAddState extends State<QuickAdd> {
                       : 'Add task',
                   onTap: ready ? _save : null,
                   excludeSemantics: true,
-                  child: PressBox(
-                    fill: ready ? c.ink : c.faint,
-                    pressed: c.onInk.withValues(alpha: .18),
-                    shape: const CircleBorder(),
+                  child: _Reach(
                     onTap: ready ? _save : null,
-                    child: SizedBox.square(
-                      dimension: 46,
-                      child: Icon(
-                        LucideIcons.arrowUp,
-                        color: c.onInk,
-                        size: 22,
+                    child: PressBox(
+                      fill: ready ? c.ink : c.ink.withValues(alpha: .35),
+                      pressed: c.onInk.withValues(alpha: .18),
+                      shape: const CircleBorder(),
+                      onTap: ready ? _save : null,
+                      child: SizedBox.square(
+                        dimension: 36,
+                        child: Icon(
+                          LucideIcons.arrowUp,
+                          color: c.onInk,
+                          size: 19,
+                        ),
                       ),
                     ),
                   ),
@@ -795,6 +808,29 @@ class _QuickAddState extends State<QuickAdd> {
       ),
     );
   }
+
+  static const _side = 16.0;
+}
+
+/// Gives a small button a comfortable touch area without moving anything.
+class _Reach extends StatelessWidget {
+  const _Reach({required this.onTap, required this.child});
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    excludeFromSemantics: true,
+    onTap: onTap,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Center(widthFactor: 1, heightFactor: 1, child: child),
+      ),
+    ),
+  );
 }
 
 /// Colours the words the parser understood while the user types.

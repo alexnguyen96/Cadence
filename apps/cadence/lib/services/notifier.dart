@@ -72,14 +72,17 @@ class Notifier {
 
   Future<void> _apply() async {
     final plan = planNotices(store, focus);
+    final hide = store.setting<bool>('hide_notices') == true;
     final places = [
       for (final r in store.reminders)
         if (r.type == 'location')
           if (store.task(r.taskId) case final task?)
             {
               'id': r.id,
-              'title': task.title,
-              'body': r.raw['name'] as String? ?? 'You have arrived',
+              'title': hide ? 'Task reminder' : task.title,
+              'body':
+                  (hide ? null : r.raw['name'] as String?) ??
+                  'You have arrived',
               'task': task.id,
               'latitude': double.tryParse('${r.raw['loc_lat']}') ?? 0,
               'longitude': double.tryParse('${r.raw['loc_long']}') ?? 0,

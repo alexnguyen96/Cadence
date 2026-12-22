@@ -15,6 +15,7 @@ import '../pickers.dart';
 import '../task_actions.dart';
 import '../theme.dart';
 import 'calendar_items.dart';
+import 'event_sheet.dart';
 
 /// The vertical position shared by all pages of the grid.
 class TimeScroll {

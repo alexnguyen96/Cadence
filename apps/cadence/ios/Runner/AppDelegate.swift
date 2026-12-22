@@ -6,6 +6,7 @@ import UserNotifications
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let places = LocationReminders()
+  private let shield = PrivacyShield()
 
   override func application(
     _ application: UIApplication,
@@ -19,6 +20,71 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     places.attach(to: engineBridge.applicationRegistrar.messenger())
+    shield.attach(to: engineBridge.applicationRegistrar.messenger())
+  }
+}
+
+/// Hides the app in the app switcher and keeps its data out of backups.
+/// The Dart side is `lib/services/app_lock.dart`.
+final class PrivacyShield: NSObject {
+  private var isOn = false
+  private var cover: UIView?
+  private var channel: FlutterMethodChannel?
+
+  func attach(to messenger: FlutterBinaryMessenger) {
+    let center = NotificationCenter.default
+    center.addObserver(
+      self, selector: #selector(hide),
+      name: UIApplication.willResignActiveNotification, object: nil)
+    center.addObserver(
+      self, selector: #selector(show),
+      name: UIApplication.didBecomeActiveNotification, object: nil)
+    let channel = FlutterMethodChannel(name: "cadence/privacy", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      let on = call.arguments as? Bool ?? false
+      switch call.method {
+      case "cover":
+        self?.isOn = on
+        result(nil)
+      case "skipBackup":
+        do {
+          try Self.skipBackup(on)
+          result(nil)
+        } catch {
+          result(FlutterError(code: "backup", message: error.localizedDescription, details: nil))
+        }
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+  }
+
+  @objc private func hide() {
+    guard isOn, cover == nil else { return }
+    let window = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }
+      .first { $0.isKeyWindow }
+    guard let window else { return }
+    let view = UIView(frame: window.bounds)
+    view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    view.backgroundColor = .systemBackground
+    window.addSubview(view)
+    cover = view
+  }
+
+  @objc private func show() {
+    cover?.removeFromSuperview()
+    cover = nil
+  }
+
+  /// A folder left out of backups takes everything inside it along.
+  private static func skipBackup(_ skip: Bool) throws {
+    var folder = try FileManager.default.url(
+      for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = skip
+    try folder.setResourceValues(values)
   }
 }
 

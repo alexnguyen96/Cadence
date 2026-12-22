@@ -41,7 +41,7 @@ class HabitsScreen extends StatelessWidget {
           EmptyState(
             first: 'Grow a',
             second: 'habit',
-            body: 'Small things, done often. Habits stay on this iPhone.',
+            body: 'Small things, done often. Habits stay on this $deviceName.',
             action: 'Add habit',
             onAction: () => _edit(context),
           ),

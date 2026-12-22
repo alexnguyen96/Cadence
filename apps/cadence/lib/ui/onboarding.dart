@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_scope.dart';
 import 'art.dart';
+import 'format.dart';
 import 'kit.dart';
 import 'shell.dart' show signInError, signInWithToken;
 import 'theme.dart';
@@ -56,8 +57,9 @@ class _OnboardingState extends State<Onboarding> {
                   ),
                   const Gap(10),
                   Text(
-                    'Your tasks stay in your own Todoist account. You sign in '
-                    'on Todoist’s own page.',
+                    'Sign in on Todoist’s own page, or keep your tasks on this '
+                    '$deviceName and sync them with Nextcloud, Tasks.org or '
+                    'another server you trust.',
                     textAlign: TextAlign.center,
                     style: context.type.bodySmall,
                   ),
@@ -83,20 +85,27 @@ class _OnboardingState extends State<Onboarding> {
                   ),
                   const Gap(12),
                   BlockButton(
-                    'Explore with sample data',
+                    'Use without an account',
                     quiet: true,
-                    onPressed: _busy ? null : context.app.startDemo,
+                    onPressed: _busy ? null : context.app.startLocal,
                   ),
                   const Gap(6),
-                  Center(
-                    child: TextButton(
-                      onPressed: _busy ? null : () => signInWithToken(context),
-                      style: TextButton.styleFrom(
-                        foregroundColor: context.ink.body,
-                        textStyle: context.type.labelMedium,
-                      ),
-                      child: const Text('Use an API token instead'),
-                    ),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    children: [
+                      for (final (label, action) in [
+                        ('Try sample data', context.app.startDemo),
+                        ('Use an API token', () => signInWithToken(context)),
+                      ])
+                        TextButton(
+                          onPressed: _busy ? null : action,
+                          style: TextButton.styleFrom(
+                            foregroundColor: context.ink.body,
+                            textStyle: context.type.labelMedium,
+                          ),
+                          child: Text(label),
+                        ),
+                    ],
                   ),
                   const Gap(12),
                   Text(

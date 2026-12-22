@@ -517,10 +517,15 @@ extension StoreQueries on AppStore {
   int get dailyGoal => (user['daily_goal'] as num?)?.toInt() ?? 5;
   int get weeklyGoal => (user['weekly_goal'] as num?)?.toInt() ?? 30;
 
+  /// Whether a task that is no longer open was finished, not deleted.
+  bool isCompleted(String id) => _map('completed').containsKey(resolve(id));
+
   /// Merges a page of completed history fetched from Todoist.
   void rememberCompleted(Iterable<Json> items) {
     for (final item in items) {
-      _rememberCompleted({...item, 'checked': true});
+      final task = {...item, 'checked': true};
+      _openEntity('items', task);
+      _rememberCompleted(task);
     }
     _changed();
   }

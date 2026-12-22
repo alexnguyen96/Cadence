@@ -1,7 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/models.dart';
 import 'app_scope.dart';
+
+/// What to call the thing in the user's hands.
+final deviceName = kIsWeb
+    ? 'browser'
+    : switch (defaultTargetPlatform) {
+        TargetPlatform.iOS => 'iPhone',
+        TargetPlatform.macOS => 'Mac',
+        _ => 'device',
+      };
 
 const weekdayNames = [
   'Monday',

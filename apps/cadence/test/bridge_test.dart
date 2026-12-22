@@ -69,7 +69,11 @@ class FakeCalendar implements CalendarBackend {
   }
 
   @override
-  Future<void> update(CalendarEvent event, EventDraft d) async {
+  Future<void> update(
+    CalendarEvent event,
+    EventDraft d, {
+    Set<String>? only,
+  }) async {
     _write();
     put(event.id, d.title, d.start, d.end, allDay: d.allDay, notes: d.notes);
   }

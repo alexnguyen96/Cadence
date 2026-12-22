@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../core/models.dart';
 import 'app_scope.dart';
 import 'filter_screens.dart';
+import 'format.dart';
 import 'kit.dart';
 import 'pickers.dart';
 import 'project_screen.dart';
@@ -143,7 +144,7 @@ class _SearchScreenState extends State<SearchScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
-              'Searches completed tasks loaded on this iPhone. Load older ones in History.',
+              'Searches completed tasks loaded on this $deviceName. Load older ones in History.',
               style: context.type.bodySmall,
             ),
           ),

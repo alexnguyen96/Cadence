@@ -9,11 +9,13 @@ import '../core/filter_query.dart';
 import '../core/models.dart';
 import '../core/order_key.dart';
 import '../core/quick_add.dart';
+import '../core/vault.dart';
 import 'storage_base.dart';
 import 'todoist_api.dart';
 
 part 'store_commands.dart';
 part 'store_queries.dart';
+part 'store_vault.dart';
 
 enum SyncPhase { idle, syncing, offline, unauthorized }
 
@@ -95,6 +97,10 @@ class AppStore extends ChangeNotifier {
   bool _again = false;
   int _backoff = 0;
   final _inFlight = <String>{};
+  final _vaultTries = <String, int>{};
+
+  /// The key for locked text, if this device has one. Set before [load].
+  Vault? vault;
 
   /// Called when a temporary id becomes a real one, for other id holders.
   final remapListeners = <void Function(String from, String to)>[];
@@ -121,6 +127,9 @@ class AppStore extends ChangeNotifier {
   String get mode => _state['mode'] as String;
   bool get isSignedIn => mode == 'todoist';
   bool get isDemo => mode == 'demo';
+
+  /// Tasks kept on this device only, without a Todoist account.
+  bool get isLocal => mode == 'local';
 
   Json _map(String key) => _state[key] as Json;
   Json get _overlay => _map('overlay');
@@ -159,6 +168,7 @@ class AppStore extends ChangeNotifier {
     _api?.close();
     _api = api;
     if (mode != 'todoist') {
+      generation++;
       _state = _blank()
         ..['settings'] = _state['settings']
         ..['mode'] = 'todoist';
@@ -168,6 +178,8 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Verifies the token by syncing before any existing data is replaced.
+  ///
+  /// Tasks kept without an account move into the Todoist account.
   Future<void> signIn(TodoistApi api) async {
     final data = await api.sync(syncToken: '*');
     // Signing in again must not mix two accounts, or send one's waiting
@@ -179,8 +191,10 @@ class AppStore extends ChangeNotifier {
         'This is a different Todoist account. Sign out first to switch.',
       );
     }
+    final own = isLocal ? _state : null;
     attach(api);
     _merge(data);
+    if (own != null) _carryOver(own);
     lastSync = clock();
     _changed();
     await saveNow();
@@ -190,22 +204,43 @@ class AppStore extends ChangeNotifier {
     _syncTimer?.cancel();
     _api?.close();
     _api = null;
+    generation++;
     _state = _blank()..['settings'] = _state['settings'];
     phase = SyncPhase.idle;
     _changed();
     await saveNow();
   }
 
+  /// Starts an account that only exists on this device.
+  void startLocal() {
+    generation++;
+    _state = _blank()
+      ..['settings'] = _state['settings']
+      ..['mode'] = 'local'
+      ..['projects'] = <String, dynamic>{
+        'inbox': <String, dynamic>{
+          'id': 'inbox',
+          'name': 'Inbox',
+          'inbox_project': true,
+          'child_order': 0,
+        },
+      };
+    _changed();
+  }
+
   void startDemo(Json seed) {
     // Through JSON, so nested maps have the same loose types as loaded state.
     final data = (jsonDecode(jsonEncode(seed)) as Map).cast<String, dynamic>();
+    generation++;
     _state = {..._blank(), ...data, 'mode': 'demo'};
     _changed();
   }
 
-  /// Everything that lives only on this device, for a manual backup.
+  /// Everything that lives only on this device, for a manual backup. Without
+  /// a Todoist account that is all there is.
   Json exportLocal() => {
     'version': 1,
+    'mode': mode,
     'exported_at': clock().toIso8601String(),
     'overlay': _overlay,
     'modules': _state['modules'],
@@ -213,15 +248,27 @@ class AppStore extends ChangeNotifier {
     for (final type in _entityTypes)
       type: {
         for (final e in _map(type).entries)
-          if (isLocalId(e.key)) e.key: e.value,
+          if (!isSignedIn || isLocalId(e.key)) e.key: e.value,
       },
+    if (!isSignedIn) 'completed': _state['completed'],
   };
 
   void importLocal(Json backup) {
     if (backup['version'] != 1) {
       throw const FormatException('This is not a Cadence backup');
     }
-    for (final type in [..._entityTypes, 'overlay', 'modules', 'settings']) {
+    if (isSignedIn && backup['mode'] == 'local') {
+      _carryOver(backup);
+      _changed();
+      return;
+    }
+    for (final type in [
+      ..._entityTypes,
+      'overlay',
+      'modules',
+      'settings',
+      'completed',
+    ]) {
       final incoming = backup[type];
       if (incoming is Map) _map(type).addAll(incoming.cast());
     }
@@ -271,11 +318,13 @@ class AppStore extends ChangeNotifier {
   Json get limits => _map('limits');
   Json get stats => _map('stats');
 
-  /// Whether Todoist stores this feature for the current plan. The demo has no
-  /// server, so everything is accepted.
-  bool can(String feature) => isDemo || limits[feature] == true;
+  /// Whether Todoist stores this feature for the current plan. Without an
+  /// account there is no plan, so everything is accepted.
+  bool can(String feature) => !isSignedIn || limits[feature] == true;
   String get planName => isDemo
       ? 'Sample data'
+      : isLocal
+      ? 'No account'
       : user['is_premium'] == true
       ? 'Todoist Pro'
       : 'Todoist Free';
@@ -342,7 +391,19 @@ class AppStore extends ChangeNotifier {
   }
 
   Future<void> _syncOnce() async {
-    final batch = _ready();
+    final batch = <Json>[];
+    final sealed = <Object?, Json>{};
+    final tooLong = <Json>[];
+    for (final c in _ready()) {
+      final args = _sealArgs(c);
+      if (args == null) {
+        tooLong.add(c);
+      } else {
+        batch.add(c);
+        sealed[c['uuid']] = args;
+      }
+    }
+    if (tooLong.isNotEmpty) _refuseLong(tooLong);
     _inFlight.addAll(batch.map((c) => c['uuid'] as String));
     final data = await _api!.sync(
       syncToken: _state['sync_token'] as String,
@@ -351,7 +412,7 @@ class AppStore extends ChangeNotifier {
           {
             'type': c['type'],
             'uuid': c['uuid'],
-            'args': c['args'],
+            'args': sealed[c['uuid']],
             if (c['temp_id'] != null) 'temp_id': c['temp_id'],
           },
       ],
@@ -401,8 +462,9 @@ class AppStore extends ChangeNotifier {
             }
           : _map(type);
       for (final raw in incoming) {
-        final entity = (raw as Map).cast<String, dynamic>();
+        final entity = {...(raw as Map).cast<String, dynamic>()};
         final id = entity['id'] as String;
+        _openEntity(type, entity);
         final gone =
             entity['is_deleted'] == true ||
             (type == 'items' && entity['checked'] == true);
@@ -459,6 +521,7 @@ class AppStore extends ChangeNotifier {
     }
     _invalidate();
     _promoteLocal();
+    _alignVault();
   }
 
   bool _needsFull = false;
@@ -527,6 +590,32 @@ class AppStore extends ChangeNotifier {
     if (failed.isNotEmpty) {
       _state['queue'] = [for (final c in _queue) ?_reroute(c)];
     }
+  }
+
+  /// A locked text is longer than the original, so a very long one may not fit
+  /// into Todoist's field. It stays here rather than going up readable.
+  void _refuseLong(List<Json> commands) {
+    final uuids = {for (final c in commands) c['uuid']};
+    _state['queue'] = [
+      for (final c in _queue)
+        if (!uuids.contains(c['uuid'])) c,
+    ];
+    for (final c in commands) {
+      final args = c['args'] as Map;
+      final temp = c['temp_id'] as String?;
+      if (temp != null) _remap(temp, '$localPrefix$temp');
+      _addIssue(
+        temp != null
+            ? 'Kept on this device: too long to lock'
+            : 'Not sent to Todoist: too long to lock. Here is your text.',
+        [
+          for (final key in const ['content', 'name', 'description'])
+            ?args[key],
+        ].join('\n\n'),
+      );
+      if (temp == null) _needsFull = true;
+    }
+    _state['queue'] = [for (final c in _queue) ?_reroute(c)];
   }
 
   void _addIssue(String message, String detail) {
@@ -603,6 +692,137 @@ class AppStore extends ChangeNotifier {
     }
   }
 
+  /// Recreates the entries of an account-free copy in Todoist.
+  void _carryOver(Json own) {
+    Iterable<Json> all(String type) =>
+        ((own[type] as Map?) ?? const {}).values.map((e) => {...(e as Map)});
+    int depth(Json e, Map<Object?, Json> byId) {
+      var level = 0;
+      var parent = byId[e['parent_id']];
+      while (parent != null && level < 20) {
+        level++;
+        parent = byId[parent['parent_id']];
+      }
+      return level;
+    }
+
+    List<Json> parentsFirst(String type) {
+      final byId = {for (final e in all(type)) e['id']: e};
+      return byId.values.toList()..sort((a, b) {
+        final level = depth(a, byId).compareTo(depth(b, byId));
+        int order(Json e) => (e['child_order'] as num?)?.toInt() ?? 0;
+        return level != 0 ? level : order(a).compareTo(order(b));
+      });
+    }
+
+    void add(
+      String command,
+      Json entity,
+      List<String> keys, {
+      bool local = false,
+    }) {
+      final id = entity['id'] as String;
+      if (resolve(id) != id) return;
+      final temp = local && !isLocalId(id) ? '$localPrefix$id' : id;
+      if (temp != id) _map('aliases')[id] = temp;
+      _enqueue(command, {
+        for (final key in keys)
+          if (entity[key] != null)
+            key: key.endsWith('_id') && entity[key] is String
+                ? resolve(entity[key] as String)
+                : entity[key],
+      }, tempId: temp);
+    }
+
+    for (final e in ((own['overlay'] as Map?) ?? const {}).entries) {
+      _overlay.putIfAbsent('${e.key}', () => e.value);
+    }
+    _map('modules').addAll(((own['modules'] as Map?) ?? const {}).cast());
+    _map('completed').addAll(((own['completed'] as Map?) ?? const {}).cast());
+
+    final inboxes = {
+      for (final p in all('projects'))
+        if (p['inbox_project'] == true) p['id'],
+    };
+    for (final p in parentsFirst('projects')) {
+      if (inboxes.contains(p['id'])) continue;
+      add('project_add', p, const [
+        'name',
+        'color',
+        'parent_id',
+        'is_favorite',
+        'view_style',
+      ], local: projectLimitReached || isLocalId(resolve('${p['parent_id']}')));
+    }
+    for (final s in all('sections')) {
+      if (inboxes.contains(s['project_id'])) s['project_id'] = inboxId;
+      add('section_add', s, const [
+        'name',
+        'project_id',
+      ], local: isLocalId(resolve('${s['project_id']}')));
+    }
+    for (final l in all('labels')) {
+      if (labels.any((x) => x.name == l['name'])) continue;
+      add('label_add', l, const ['name', 'color', 'is_favorite']);
+    }
+    for (final f in all('filters')) {
+      add('filter_add', f, const [
+        'name',
+        'query',
+        'color',
+        'is_favorite',
+      ], local: filterLimitReached);
+    }
+    for (final t in parentsFirst('items')) {
+      if (inboxes.contains(t['project_id'])) t.remove('project_id');
+      if (t['parent_id'] != null) {
+        t
+          ..remove('project_id')
+          ..remove('section_id');
+      }
+      add('item_add', t, const [
+        'content',
+        'description',
+        'project_id',
+        'section_id',
+        'parent_id',
+        'labels',
+        'priority',
+        'due',
+        'deadline',
+        'duration',
+        'child_order',
+      ]);
+    }
+    for (final n in all('notes')) {
+      add('note_add', n, const ['item_id', 'content']);
+    }
+    for (final n in all('project_notes')) {
+      if (inboxes.contains(n['project_id'])) n['project_id'] = inboxId;
+      add('project_note_add', n, const ['project_id', 'content']);
+    }
+    for (final r in all('reminders')) {
+      add(
+        'reminder_add',
+        r,
+        const [
+          'item_id',
+          'type',
+          'minute_offset',
+          'due',
+          'name',
+          'loc_lat',
+          'loc_long',
+          'loc_trigger',
+          'radius',
+        ],
+        local:
+            !can('reminders') &&
+            !(r['minute_offset'] == 0 && can('reminders_at_due')),
+      );
+    }
+  }
+
   void _rememberCompleted(Json item) {
     final done = _map('completed');
     done[item['id'] as String] = item;
@@ -654,6 +874,14 @@ class AppStore extends ChangeNotifier {
   }
 
   // --------------------------------------------------------------- queries
+
+  /// Counts changes made by the user or a connected app.
+  int edits = 0;
+
+  /// Changes when the whole content is replaced, for example by signing out.
+  /// A sync that started before must stop, or it would take the missing tasks
+  /// for deleted ones.
+  int generation = 0;
 
   int _revision = 0;
   int get revision => _revision;

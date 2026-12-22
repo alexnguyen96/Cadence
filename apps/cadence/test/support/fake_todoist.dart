@@ -223,6 +223,12 @@ class FakeTodoist {
         create('projects', args);
       case 'section_add':
         create('sections', args);
+      case 'project_update':
+        put('projects', {...entities['projects']![id]!, ...args});
+      case 'section_update':
+        put('sections', {...entities['sections']![id]!, ...args});
+      case 'note_update':
+        put('notes', {...entities['notes']![id]!, ...args});
       case 'label_add':
         create('labels', args);
       case 'filter_add':

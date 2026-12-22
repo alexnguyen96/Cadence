@@ -39,6 +39,7 @@ extension StoreCommands on AppStore {
       'fx': ?fx,
       if (hold != null) 'hold': clock().add(hold).millisecondsSinceEpoch,
     };
+    edits++;
     command = _splitByPlan(command);
     final cloud = _reroute(command);
     if (cloud != null) _apply(cloud);

@@ -1,5 +1,6 @@
 import '../core/models.dart';
 import '../data/store.dart';
+import 'integration_exception.dart';
 
 class CalendarInfo {
   const CalendarInfo({
@@ -26,7 +27,10 @@ class CalendarEvent {
     this.allDay = false,
     this.color = 0xFF9A9AA0,
     this.notes = '',
+    this.place = '',
     this.isRepeating = false,
+    this.writable = true,
+    this.key,
     this.handle,
   });
 
@@ -40,7 +44,28 @@ class CalendarEvent {
   final bool allDay;
   final int color;
   final String notes;
+  final String place;
   final bool isRepeating;
+  final bool writable;
+
+  /// Where the app keeps it, for events that were brought in.
+  final String? key;
+
+  EventDraft get draft =>
+      (title: title, start: start, end: end, allDay: allDay, notes: notes);
+
+  /// Every day it touches, at most a year. An event that ends at midnight
+  /// does not touch the next day.
+  Iterable<DateTime> get days sync* {
+    var day = dateOnly(start);
+    final last = allDay
+        ? dateOnly(end)
+        : dateOnly(end.subtract(const Duration(seconds: 1)));
+    for (var i = 0; i < 366 && (i == 0 || !day.isAfter(last)); i++) {
+      yield day;
+      day = addDays(day, 1);
+    }
+  }
 
   /// The backend's own object, needed for updates.
   final Object? handle;
@@ -65,8 +90,42 @@ abstract interface class CalendarBackend {
   );
   Future<String> createCalendar(String name);
   Future<String> create(String calendarId, EventDraft draft);
-  Future<void> update(CalendarEvent event, EventDraft draft);
+
+  /// Writes `title`, `notes` and `time`, or only those named in [only].
+  Future<void> update(
+    CalendarEvent event,
+    EventDraft draft, {
+    Set<String>? only,
+  });
   Future<void> delete(CalendarEvent event);
+}
+
+/// What changed in a calendar since the last time.
+typedef EventPull = ({
+  List<CalendarEvent> events,
+
+  /// Ids of events that were deleted.
+  Set<String> gone,
+
+  /// Whether [events] is everything between [from] and [to].
+  bool isFull,
+  DateTime? from,
+  DateTime? to,
+
+  /// Passed back next time.
+  String? cursor,
+});
+
+/// A calendar whose events can be brought into the app.
+abstract interface class ImportBackend implements CalendarBackend {
+  Future<EventPull> pull(String calendar, String? cursor, DateTime now);
+}
+
+/// The event was deleted in the calendar meanwhile.
+class EventGone implements Exception {
+  const EventGone();
+  @override
+  String toString() => 'This is gone from the service';
 }
 
 class BridgeResult {
@@ -97,11 +156,15 @@ class CalendarBridge {
   set targetCalendar(String? id) =>
       store.saveModule(_module, {'calendar': id, 'links': <String, dynamic>{}});
 
-  static String _taskPrint(Task t, {bool orEmpty = false}) {
+  /// Whether only the time is written and not what the task is about.
+  bool get _masked => store.setting<bool>('mask_calendar') == true;
+  static const _mask = 'Busy';
+
+  String _taskPrint(Task t, {bool orEmpty = false}) {
     if (t.due == null && orEmpty) return '';
     final due = t.due!;
     return [
-      t.title,
+      _masked ? '' : t.title,
       due.hasTime ? isoDateTime(due.date) : isoDate(due.date),
       if (due.hasTime) t.durationMinutes ?? 30,
     ].join('|');
@@ -113,13 +176,13 @@ class CalendarBridge {
     if (!e.allDay) e.end.difference(e.start).inMinutes,
   ].join('|');
 
-  static EventDraft _draft(Task t) => (
-    title: t.title,
+  EventDraft _draft(Task t) => (
+    title: _masked ? _mask : t.title,
     start: t.due!.date,
     end: t.due!.hasTime ? t.end! : t.due!.day,
     allDay: !t.due!.hasTime,
     notes: [
-      if (t.description.isNotEmpty) t.description,
+      if (t.description.isNotEmpty && !_masked) t.description,
       'todoist://task?id=${t.id}',
     ].join('\n\n'),
   );
@@ -128,7 +191,12 @@ class CalendarBridge {
 
   Future<BridgeResult> run() async {
     final calendar = targetCalendar;
-    if (calendar == null) return const BridgeResult();
+    if (calendar == null || store.shutCount > 0) return const BridgeResult();
+    final generation = store.generation;
+    void check() {
+      if (store.generation != generation) throw const SyncStopped();
+    }
+
     final from = addDays(store.today, -_past);
     final to = addDays(store.today, _future);
     final events = {
@@ -138,6 +206,7 @@ class CalendarBridge {
       for (final e in ((_state['links'] as Map?) ?? const {}).entries)
         store.resolve('${e.key}'): Map<String, dynamic>.from(e.value as Map),
     };
+    check();
     var sent = 0;
     var received = 0;
     var removed = 0;
@@ -172,10 +241,14 @@ class CalendarBridge {
         !t.due!.day.isBefore(from) &&
         t.due!.day.isBefore(to);
 
-    void save() => store.saveModule(_module, {..._state, 'links': links});
+    void save() {
+      if (store.generation != generation) return;
+      store.saveModule(_module, {..._state, 'links': links});
+    }
 
     try {
       for (final entry in links.entries.toList()) {
+        check();
         final t = store.task(entry.key);
         final event = events[entry.value['event']];
         if (!eligible(t)) {
@@ -210,7 +283,9 @@ class CalendarBridge {
             ..['remote'] = null;
           sent++;
         } else if (remote != entry.value['remote']) {
-          if (event.title != t.title && event.title.trim().isNotEmpty) {
+          if (!_masked &&
+              event.title != t.title &&
+              event.title.trim().isNotEmpty) {
             store.updateTask(t.id, {
               'content': t.isUncompletable ? '* ${event.title}' : event.title,
             });
@@ -260,6 +335,7 @@ class CalendarBridge {
       }
 
       for (final t in store.tasks.toList()) {
+        check();
         if (!eligible(t) || isLinked(t.id)) continue;
         links[t.id] = {
           'event': await backend.create(calendar, _draft(t)),

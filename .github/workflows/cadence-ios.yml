@@ -53,7 +53,14 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - name: Build for iPhone
         shell: bash
-        run: flutter build ios --release --no-codesign --no-pub 2>&1 | tee build.log
+        env:
+          # Optional repository variable: your own Google client of the type
+          # iOS. It is an identifier, not a secret.
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+        run: >-
+          flutter build ios --release --no-codesign --no-pub
+          --dart-define="GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID"
+          2>&1 | tee build.log
       - name: Show compile errors on the run page
         if: failure()
         run: |

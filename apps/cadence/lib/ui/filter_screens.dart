@@ -404,7 +404,7 @@ class _FilterEditorState extends State<_FilterEditor> {
             padding: const EdgeInsets.only(top: 10),
             child: Text(
               'Your ${store.planName} plan is at its filter limit, so this one '
-              'is kept on this iPhone.',
+              'is kept on this $deviceName.',
               style: context.type.bodySmall,
             ),
           ),

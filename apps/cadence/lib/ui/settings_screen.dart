@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -12,8 +10,9 @@ import 'format.dart';
 import 'integrations_screen.dart';
 import 'kit.dart';
 import 'pickers.dart' show go;
+import 'privacy_screen.dart';
 import 'project_screen.dart' show pickTextFile, shareText;
-import 'shell.dart' show showIssues;
+import 'shell.dart' show showIssues, signInAgain;
 import 'theme.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -64,14 +63,20 @@ class SettingsScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                store.isDemo
-                    ? 'Sample data'
-                    : '${store.user['full_name'] ?? 'Todoist'}',
+                store.isSignedIn
+                    ? '${store.user['full_name'] ?? 'Todoist'}'
+                    : store.planName,
                 style: context.type.titleMedium,
               ),
               Text(
                 store.isDemo
-                    ? 'Nothing here leaves this iPhone.'
+                    ? 'Nothing here leaves this $deviceName.'
+                    : store.isLocal
+                    ? app.caldav.isActive
+                          ? 'Your tasks are on this $deviceName and on '
+                                '${app.caldav.host}.'
+                          : 'Your tasks are only on this $deviceName. Export a '
+                                'backup or connect a server to keep them safe.'
                     : 'Todoist ${store.planName}, '
                           '${store.lastSync == null
                               ? 'not synced yet'
@@ -97,8 +102,18 @@ class SettingsScreen extends StatelessWidget {
                       icon: LucideIcons.triangleAlert,
                       onPressed: () => showIssues(context),
                     ),
+                  if (store.isLocal)
+                    PlusAction(
+                      'Move to Todoist',
+                      icon: LucideIcons.logIn,
+                      onPressed: () => go(signInAgain(context)),
+                    ),
                   PlusAction(
-                    store.isDemo ? 'Leave sample data' : 'Sign out',
+                    store.isDemo
+                        ? 'Leave sample data'
+                        : store.isLocal
+                        ? 'Erase everything'
+                        : 'Sign out',
                     icon: LucideIcons.logOut,
                     onPressed: () => _signOut(context),
                   ),
@@ -146,8 +161,9 @@ class SettingsScreen extends StatelessWidget {
         ),
         const Heading('Connected', 'apps'),
         Line(
-          title: 'Calendars and Notion',
+          title: 'Servers, calendars and Notion',
           subtitle: [
+            if (app.caldav.isActive) app.caldav.name,
             if (app.calendars.isConnected('apple')) 'Apple Calendar',
             if (app.calendars.isConnected('google')) 'Google Calendar',
             if (app.notion.isActive) 'Notion',
@@ -155,6 +171,17 @@ class SettingsScreen extends StatelessWidget {
           icon: LucideIcons.calendarRange,
           trailing: _arrow(context),
           onTap: () => push(context, const IntegrationsScreen()),
+        ),
+        const Heading('Your', 'privacy'),
+        Line(
+          title: 'Encryption, app lock and what others see',
+          subtitle: [
+            if (store.isVaultOn) 'Text locked in Todoist',
+            if (app.lock.isOn) 'App lock on',
+          ].join(', '),
+          icon: LucideIcons.shieldCheck,
+          trailing: _arrow(context),
+          onTap: () => push(context, const PrivacyScreen()),
         ),
         const Heading('Dates and', 'time'),
         Line(
@@ -274,11 +301,11 @@ class SettingsScreen extends StatelessWidget {
           5,
           (v) => store.updateGoals(weekly: v),
         ),
-        const Heading('Data on this', 'iPhone'),
+        Heading('Data on this', deviceName),
         Text(
-          'Tasks live in your Todoist account. Focus sessions, habits, '
-          'estimates and anything your plan does not store stay here, so back '
-          'them up. A copy is also made every day and kept for a week.',
+          '${store.isSignedIn ? 'Tasks live in your Todoist account. Focus sessions, habits, estimates '
+                    'and anything your plan does not store stay here, so back them up.' : 'Everything is kept here, so back it up.'} '
+          'A copy is also made every day and kept for a week.',
           style: context.type.bodySmall,
         ),
         Line(
@@ -287,7 +314,7 @@ class SettingsScreen extends StatelessWidget {
           onTap: () => go(
             shareText(
               'Cadence ${isoDate(store.today)}.json',
-              jsonEncode(store.exportLocal()),
+              app.exportBackup(),
             ),
           ),
         ),
@@ -298,10 +325,10 @@ class SettingsScreen extends StatelessWidget {
             final text = await pickTextFile(messenger, const ['json']);
             if (text == null) return;
             try {
-              app.restore((jsonDecode(text) as Map).cast());
+              app.importBackup(text);
               toastOn(messenger, 'Backup restored');
-            } catch (_) {
-              toastOn(messenger, 'This is not a Cadence backup');
+            } on FormatException catch (e) {
+              toastOn(messenger, e.message);
             }
           },
         ),
@@ -355,17 +382,25 @@ class SettingsScreen extends StatelessWidget {
         app.store.isDemo ||
         await confirm(
           context,
-          title: 'Sign out?',
+          title: app.store.isLocal ? 'Erase everything?' : 'Sign out?',
           body: [
-            'Your tasks stay in Todoist. Focus sessions, habits and other '
-                'data kept on this iPhone are removed. Export a backup first '
-                'to keep them.',
+            if (app.store.isLocal)
+              'All tasks, focus sessions, habits, calendar events and daily '
+                  'backups on this $deviceName are deleted, together with '
+                  'every connection and your privacy key. Export a backup and '
+                  'save your recovery code first to keep them.'
+            else
+              'Your tasks stay in Todoist. Focus sessions, habits and other '
+                  'data kept on this $deviceName are removed. Export a backup '
+                  'first to keep them.\n\nDaily backups and events from your '
+                  'calendars stay. You can delete the events under Connected '
+                  'apps.',
             if (waiting > 0)
               '${plural(waiting, 'change')} not yet sent will be lost.',
           ].join('\n\n'),
-          action: 'Sign out',
+          action: app.store.isLocal ? 'Erase everything' : 'Sign out',
         );
     if (!ok || !context.mounted) return;
-    await app.signOut();
+    await (app.store.isLocal ? app.eraseAll() : app.signOut());
   }
 }

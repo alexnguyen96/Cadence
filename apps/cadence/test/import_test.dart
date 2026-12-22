@@ -1,0 +1,241 @@
+import 'package:cadence/core/models.dart';
+import 'package:cadence/data/storage_base.dart';
+import 'package:cadence/data/store.dart';
+import 'package:cadence/integrations/calendar_bridge.dart';
+import 'package:cadence/integrations/calendar_hub.dart';
+import 'package:cadence/integrations/event_store.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fake_google.dart';
+
+void main() {
+  const client = '1-a.apps.googleusercontent.com';
+  final now = DateTime(2026, 12, 22, 9);
+  late FakeGoogle google;
+  late AppStore store;
+  late EventStore events;
+  late MemoryStorage storage;
+  late CalendarHub hub;
+
+  setUp(() async {
+    google = FakeGoogle()
+      ..putEvent('trip', 'Trip', '2024-05-01', '2024-05-04')
+      ..putEvent('call', 'Call', '2026-12-22T10:00:00', '2026-12-22T10:30:00');
+    storage = MemoryStorage();
+    store = AppStore(
+      storage: storage,
+      clock: () => now,
+      autoSync: false,
+      saveDelay: Duration.zero,
+    );
+    await store.load();
+    store.startLocal();
+    events = EventStore(storage, saveDelay: Duration.zero);
+    hub = CalendarHub(
+      store,
+      MemorySecrets(),
+      events: events,
+      openAuth: google.allow,
+      client: google.client,
+    );
+  });
+
+  CalendarEvent named(String title) =>
+      events.all.firstWhere((e) => e.title == title);
+  void edit(String title, {String? to, DateTime? start}) {
+    final e = named(title);
+    final at = start ?? e.start;
+    events.edit(e.key!, (
+      title: to ?? e.title,
+      start: at,
+      end: at.add(e.end.difference(e.start)),
+      allDay: e.allDay,
+      notes: e.notes,
+    ));
+  }
+
+  test('signing in brings in every event, old ones included', () async {
+    google.putTask('t', 'Pay rent', due: '2027-01-02');
+    await hub.connectGoogle(client);
+    expect(hub.errorOf('google'), isNull);
+    expect(events.all.map((e) => e.title).toSet(), {'Trip', 'Call'});
+    expect(hub.eventsOn(DateTime(2024, 5, 3)).single.title, 'Trip');
+    expect(hub.eventsOn(DateTime(2024, 5, 4)), isEmpty);
+
+    // Google Tasks become tasks, in a project named after their list.
+    final rent = store.tasks.single;
+    expect(rent.title, 'Pay rent');
+    expect(rent.due!.day, DateTime(2027, 1, 2));
+    expect(store.project(rent.projectId)!.name, 'My Tasks');
+
+    // Only changes are read after that, and events are kept across launches.
+    await hub.sync();
+    expect(google.fullReads, 1);
+    await events.save();
+    final again = EventStore(storage);
+    await again.load();
+    expect(again.all, hasLength(2));
+  });
+
+  test('changes travel both ways while connected', () async {
+    await hub.connectGoogle(client);
+    google.putEvent(
+      'call',
+      'Call Sam',
+      '2026-12-22T11:00:00',
+      '2026-12-22T11:30:00',
+    );
+    google.cancelEvent('trip');
+    google.putEvent('new', 'New', '2026-12-24', '2026-12-25');
+    await hub.sync();
+    expect(events.all.map((e) => e.title).toSet(), {'Call Sam', 'New'});
+    expect(named('Call Sam').start, DateTime(2026, 12, 22, 11));
+
+    edit('Call Sam', to: 'Call Alex');
+    await hub.sync();
+    expect(google.events['me']!['call']!['summary'], 'Call Alex');
+    final patch = google.requests.lastWhere((r) => r.method == 'PATCH');
+    // Only what changed is written, so nothing else can be lost.
+    expect(patch.body, '{"summary":"Call Alex"}');
+
+    events.remove(named('New').key!);
+    expect(events.all.map((e) => e.title), ['Call Alex']);
+    await hub.sync();
+    expect(google.alive().map((e) => e['summary']), ['Call Alex']);
+  });
+
+  test('tasks with a date appear in Google, and only once here', () async {
+    await hub.connectGoogle(client);
+    final id = store.addTask(content: 'Report');
+    store.reschedule(id, DateTime(2026, 12, 23, 9), withTime: true);
+    await hub.sync();
+    expect(google.alive('new').single['summary'], 'Report');
+    await hub.sync();
+    expect(hub.eventsOn(DateTime(2026, 12, 23)), isEmpty);
+    expect(store.tasks, hasLength(1));
+  });
+
+  test('disconnecting keeps everything, deleting is up to the user', () async {
+    google.putTask('t', 'Pay rent');
+    await hub.connectGoogle(client);
+    await hub.disconnect('google');
+    expect(events.all, hasLength(2));
+    expect(store.tasks, hasLength(1));
+    expect(hub.eventsOn(DateTime(2026, 12, 22)).single.title, 'Call');
+    expect(google.requests.last.url.path, '/revoke');
+    expect(hub.dataOf('google'), (events: 2, tasks: 1));
+
+    // Still editable, and Google does not notice.
+    edit('Call', to: 'Call later');
+    final sent = google.requests.length;
+    await hub.sync();
+    expect(google.requests, hasLength(sent));
+
+    // Connected again, the edit goes out and nothing doubles.
+    await hub.connectGoogle(client);
+    expect(google.events['me']!['call']!['summary'], 'Call later');
+    expect(events.all, hasLength(2));
+    expect(store.tasks, hasLength(1));
+
+    final keys = await hub.deleteData('google');
+    expect(keys, hasLength(2));
+    expect(events.all, isEmpty);
+    expect(store.tasks, isEmpty);
+    expect(store.projects.map((p) => p.name), ['Inbox']);
+    expect(hub.isConnected('google'), isFalse);
+    // Google still has all of it.
+    await hub.sync();
+    expect(google.alive(), hasLength(2));
+    expect(google.tasks['t']!['title'], 'Pay rent');
+  });
+
+  test('an edit Google refuses is undone and explained', () async {
+    await hub.connectGoogle(client);
+    google.refusesEdits = true;
+    edit('Call', to: 'Mine now');
+    await hub.sync();
+    expect(hub.errorOf('google'), contains('not allowed'));
+    expect(events.all.map((e) => e.title), contains('Call'));
+    google.refusesEdits = false;
+    await hub.sync();
+    expect(hub.errorOf('google'), isNull);
+  });
+
+  test('a forgotten sync token reads everything again', () async {
+    await hub.connectGoogle(client);
+    google
+      ..forgetsTokens = true
+      ..cancelEvent('trip');
+    await hub.sync();
+    expect(google.fullReads, 2);
+    expect(events.all.map((e) => e.title), ['Call']);
+  });
+
+  test('leaving out one calendar removes only its events', () async {
+    google
+      ..calendars['work'] = 'Work'
+      ..events['work'] = {}
+      ..putEvent('m', 'Meeting', '2026-12-22', '2026-12-23', calendar: 'work');
+    await hub.connectGoogle(client);
+    expect(events.all, hasLength(3));
+    await hub.setShown('google', 'work', false);
+    expect(events.all.map((e) => e.title).toSet(), {'Trip', 'Call'});
+    expect(google.alive('work'), hasLength(1));
+    await hub.setShown('google', 'work', true);
+    expect(events.all, hasLength(3));
+  });
+
+  test('without the tasks permission the calendar still works', () async {
+    google.allowsTasks = false;
+    await hub.connectGoogle(client);
+    expect(hub.errorOf('google'), isNull);
+    expect(hub.tasksNote, contains('sign in again'));
+    expect(events.all, hasLength(2));
+  });
+
+  test('hidden titles never reach the calendar', () async {
+    store.setSetting('mask_calendar', true);
+    await hub.connectGoogle(client);
+    final id = store.addTask(content: 'Doctor', description: 'results');
+    store.reschedule(id, DateTime(2026, 12, 23, 9), withTime: true);
+    await hub.sync();
+    await hub.sync();
+    final event = google.alive('new').single;
+    expect(event['summary'], 'Busy');
+    expect('$event', isNot(contains('results')));
+    expect(store.task(id)!.title, 'Doctor');
+    store.setSetting('mask_calendar', false);
+    await hub.sync();
+    expect(google.alive('new').single['summary'], 'Doctor');
+  });
+
+  test('signing out while events are read stores nothing new', () async {
+    await hub.connectGoogle(client);
+    final running = hub.sync();
+    await store.signOut();
+    events.clear();
+    await running;
+    expect(events.all, isEmpty);
+    expect(store.module('import_google'), isEmpty);
+  });
+
+  test('days of an event', () {
+    CalendarEvent at(DateTime a, DateTime b, {bool allDay = false}) =>
+        CalendarEvent(
+          id: 'x',
+          calendarId: 'c',
+          title: 't',
+          start: a,
+          end: b,
+          allDay: allDay,
+        );
+    expect(
+      at(DateTime(2026, 3, 1, 22), DateTime(2026, 3, 2)).days.map(isoDate),
+      ['2026-03-01'],
+    );
+    expect(
+      at(DateTime(2026, 3, 1), DateTime(2026, 3, 3), allDay: true).days,
+      hasLength(3),
+    );
+  });
+}

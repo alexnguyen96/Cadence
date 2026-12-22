@@ -9,6 +9,7 @@ environment:
 dependencies:
   audioplayers: ^6.8.1
   crypto: ^3.0.8
+  cryptography: ^2.9.0
   eventide: ^3.0.0
   file_picker: ^13.6.3
   flutter:
@@ -19,6 +20,7 @@ dependencies:
   flutter_web_auth_2: ^6.1.0
   http: ^1.7.0
   intl: ^0.20.3
+  local_auth: ^3.0.4
   lucide_icons_flutter: ^3.1.19
   path_provider: ^2.1.7
   share_plus: ^13.3.1
@@ -26,6 +28,7 @@ dependencies:
   url_launcher: ^6.3.3
   wakelock_plus: ^1.8.2
   web: ^1.1.2
+  xml: ^7.1.0
 
 dev_dependencies:
   test: any

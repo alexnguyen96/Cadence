@@ -22,14 +22,22 @@ class _FileStorage implements Storage {
   }
 
   @override
-  Future<void> write(String name, String contents) {
-    // Writes are queued: two at once would race on the temporary file.
-    final next = _tail.then((_) async {
-      final file = await _file(name);
-      final temp = File('${file.path}.tmp');
-      await temp.writeAsString(contents, flush: true);
-      await temp.rename(file.path);
-    });
+  Future<void> write(String name, String contents) => _queued(() async {
+    final file = await _file(name);
+    final temp = File('${file.path}.tmp');
+    await temp.writeAsString(contents, flush: true);
+    await temp.rename(file.path);
+  });
+
+  @override
+  Future<void> delete(String name) => _queued(() async {
+    final file = await _file(name);
+    if (file.existsSync()) await file.delete();
+  });
+
+  /// One after the other: two writes at once would race on the temporary file.
+  Future<void> _queued(Future<void> Function() action) {
+    final next = _tail.then((_) => action());
     _tail = next.catchError((Object _) {});
     return next;
   }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/models.dart';
 import '../../data/store.dart';
@@ -7,7 +6,6 @@ import '../../integrations/calendar_bridge.dart';
 import '../../integrations/calendar_hub.dart';
 import '../app_scope.dart';
 import '../format.dart';
-import '../kit.dart';
 import '../pickers.dart';
 import '../theme.dart';
 
@@ -54,54 +52,6 @@ String eventTime(BuildContext context, CalendarEvent e) => e.allDay
           ? '${shortDate(e.start)} to ${shortDate(e.end)}'
           : 'All day'
     : '${context.time(e.start)} to ${context.time(e.end)}';
-
-Future<void> showEvent(BuildContext context, CalendarEvent e) {
-  final hub = context.app.calendars;
-  final calendar = [
-    ...hub.calendarsOf('apple'),
-    ...hub.calendarsOf('google'),
-  ].where((c) => c.id == e.calendarId).firstOrNull;
-  return showSheet<void>(
-    context,
-    (sheet) => SheetBody(
-      title: e.title,
-      children: [
-        Line(
-          title: eventTime(context, e),
-          subtitle: friendlyDay(dateOnly(e.start), context.store.today),
-          icon: LucideIcons.clock,
-        ),
-        if (calendar != null)
-          Line(
-            title: calendar.name,
-            subtitle: calendar.account,
-            icon: LucideIcons.calendar,
-            iconColor: Color(e.color),
-          ),
-        if (e.notes.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(e.notes, style: context.type.bodySmall),
-          ),
-        PlusAction(
-          'Make a task from this',
-          onPressed: () {
-            final store = context.app.store;
-            final id = store.addTask(content: e.title);
-            store.reschedule(
-              id,
-              e.start,
-              withTime: !e.allDay,
-              minutes: e.allDay ? null : e.end.difference(e.start).inMinutes,
-            );
-            Navigator.of(sheet).pop();
-            toast(context, 'Added ${e.title}');
-          },
-        ),
-      ],
-    ),
-  );
-}
 
 class DayNumber extends StatelessWidget {
   const DayNumber(

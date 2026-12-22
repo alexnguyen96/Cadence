@@ -4,6 +4,8 @@ abstract interface class Storage {
   /// Replaces the document in one step, so a crash leaves the old or the new
   /// version but never half of one.
   Future<void> write(String name, String contents);
+
+  Future<void> delete(String name);
 }
 
 class MemoryStorage implements Storage {
@@ -13,4 +15,6 @@ class MemoryStorage implements Storage {
   @override
   Future<void> write(String name, String contents) async =>
       files[name] = contents;
+  @override
+  Future<void> delete(String name) async => files.remove(name);
 }

@@ -1,31 +1,53 @@
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../core/models.dart';
 import '../data/store.dart';
 import '../services/secrets.dart';
+import 'apple_calendar.dart';
 import 'calendar_bridge.dart';
+import 'event_store.dart';
 import 'google_calendar.dart';
+import 'google_tasks.dart';
+import 'task_bridge.dart';
 
-/// Connected calendars: events to show next to tasks, and the mirrors that
-/// copy tasks into a calendar of their own.
+/// Connected calendars.
+///
+/// Events of a calendar are either only shown next to tasks, or brought into
+/// the app, where they can be edited and stay after disconnecting. Tasks can be
+/// copied into a calendar of their own.
 class CalendarHub extends ChangeNotifier {
-  CalendarHub(this.store, this.secrets, {this.apple, this.openAuth});
+  CalendarHub(
+    this.store,
+    this.secrets, {
+    required this.events,
+    this.apple,
+    this.openAuth,
+    this.client,
+  }) {
+    events.addListener(notifyListeners);
+  }
 
   final AppStore store;
   final SecretStore secrets;
+  final EventStore events;
 
-  /// Null on platforms without EventKit.
+  /// Null on platforms without a system calendar.
   final CalendarBackend? apple;
 
   /// Opens a sign-in page and returns the redirect it ends on.
   final Future<String> Function(Uri url, String scheme)? openAuth;
+
+  /// Replaces the network in tests.
+  final http.Client? client;
 
   static const calendarName = 'Cadence';
 
   final _backends = <String, CalendarBackend>{};
   final _calendars = <String, List<CalendarInfo>>{};
   final _errors = <String, String>{};
-  Map<DateTime, List<CalendarEvent>> _events = {};
+  GoogleTasks? _googleTasks;
+  Map<DateTime, List<CalendarEvent>> _live = {};
   DateTime? _from;
   DateTime? _to;
   bool _busy = false;
@@ -38,6 +60,9 @@ class CalendarHub extends ChangeNotifier {
   DateTime? lastRun(String id) =>
       DateTime.tryParse(store.setting<String>('calendar_run_$id') ?? '');
 
+  /// The Google account iOS signs in to, when that way was chosen.
+  String? get systemGoogle => store.setting<String>('google_account');
+
   Future<void> start() async {
     if (apple != null && store.setting<bool>('calendar_apple') == true) {
       _backends['apple'] = apple!;
@@ -45,15 +70,24 @@ class CalendarHub extends ChangeNotifier {
     final client = await secrets.read(Secret.googleClient);
     final refresh = await secrets.read(Secret.googleRefresh);
     if (client != null && refresh != null) {
-      _backends['google'] = GoogleCalendar(
-        clientId: client,
-        refreshToken: refresh,
-      );
+      _useGoogle(client, refresh);
+    } else if (systemGoogle case final account? when apple != null) {
+      _backends['google'] = AppleCalendar(id: 'google', account: account);
     }
     for (final id in _backends.keys.toList()) {
       await _loadCalendars(id);
     }
     notifyListeners();
+  }
+
+  void _useGoogle(String clientId, String refresh) {
+    final session = GoogleSession(
+      clientId: clientId,
+      refreshToken: refresh,
+      client: client,
+    );
+    _backends['google'] = GoogleCalendar(session);
+    _googleTasks = GoogleTasks(session);
   }
 
   Future<void> connectApple() async {
@@ -64,6 +98,15 @@ class CalendarHub extends ChangeNotifier {
     await reload();
   }
 
+  /// The client ID to sign in with: the one the user entered, or the app's own.
+  Future<String?> googleClient() async {
+    final saved = await secrets.read(Secret.googleClient);
+    if (saved != null) return saved;
+    return GoogleAuth.isValidClientId(builtInGoogleClient)
+        ? builtInGoogleClient
+        : null;
+  }
+
   Future<void> connectGoogle(String clientId) async {
     if (!GoogleAuth.isValidClientId(clientId)) {
       throw const IntegrationException(
@@ -71,27 +114,48 @@ class CalendarHub extends ChangeNotifier {
         '.apps.googleusercontent.com.',
       );
     }
-    final auth = GoogleAuth(clientId);
+    final auth = GoogleAuth(clientId, client: client);
     final callback = await openAuth!(auth.authorizeUrl, auth.scheme);
     final refresh = await auth.finish(callback);
     await secrets.write(Secret.googleClient, clientId);
     await secrets.write(Secret.googleRefresh, refresh);
-    _backends['google'] = GoogleCalendar(
-      clientId: clientId,
-      refreshToken: refresh,
-    );
-    await _loadCalendars('google', rethrowErrors: true);
-    _showAllByDefault('google');
+    store.setSetting('google_account', null);
+    _useGoogle(clientId, refresh);
+    await _finishGoogle();
+  }
+
+  /// Uses a Google account that is signed in under iOS Settings.
+  Future<void> connectSystemGoogle(String account) async {
+    _backends['google'] = AppleCalendar(id: 'google', account: account);
+    store.setSetting('google_account', account);
+    await _finishGoogle();
+    // Its calendars must not show up a second time.
+    if (isConnected('apple')) await _loadCalendars('apple');
     await reload();
   }
 
+  Future<void> _finishGoogle() async {
+    await _loadCalendars('google', rethrowErrors: true);
+    _showAllByDefault('google');
+    store.setSetting('import_google', true);
+    await setMirror('google', true);
+    await reload();
+  }
+
+  /// Ends the connection. Events and tasks that came from it stay in the app.
   Future<void> disconnect(String id) async {
     final backend = _backends.remove(id);
     if (backend != null) CalendarBridge(store, backend).disconnect();
     _calendars.remove(id);
     _errors.remove(id);
+    events.keep(id);
+    store.saveModule('import_$id', <String, dynamic>{});
     if (id == 'google') {
+      final session = _googleTasks?.session;
+      _googleTasks = null;
+      store.setSetting('google_account', null);
       await secrets.write(Secret.googleRefresh, null);
+      await session?.revoke();
     } else {
       store.setSetting('calendar_apple', false);
     }
@@ -101,7 +165,11 @@ class CalendarHub extends ChangeNotifier {
 
   Future<void> _loadCalendars(String id, {bool rethrowErrors = false}) async {
     try {
-      _calendars[id] = await _backends[id]!.calendars();
+      final found = await _backends[id]!.calendars();
+      _calendars[id] = [
+        for (final c in found)
+          if (id != 'apple' || c.account != systemGoogle) c,
+      ];
       _errors.remove(id);
     } catch (e) {
       _errors[id] = describe(e);
@@ -116,14 +184,14 @@ class CalendarHub extends ChangeNotifier {
     IntegrationException() => e.message,
     FormatException() => e.message,
     _ when '$e'.contains('Permission') =>
-      'Calendar access is off. Turn it on in iOS Settings, then Cadence.',
+      'Calendar access is off. Turn it on in the system settings for Cadence.',
     _ when '$e'.contains('CANCELED') => 'Sign-in was cancelled',
     _ when '$e'.contains('SocketException') || '$e'.contains('Timeout') =>
       'No connection',
     _ => '$e',
   };
 
-  // --------------------------------------------------------------- overlay
+  // --------------------------------------------------------------- showing
 
   Set<String> shownIn(String id) => {
     ...?(store.setting<List>('calendars_$id'))?.cast<String>(),
@@ -134,15 +202,34 @@ class CalendarHub extends ChangeNotifier {
     store.setSetting('calendars_$id', [for (final c in calendarsOf(id)) c.id]);
   }
 
-  Future<void> setShown(String id, String calendar, bool shown) {
+  Future<void> setShown(String id, String calendar, bool shown) async {
     final next = shownIn(id);
     shown ? next.add(calendar) : next.remove(calendar);
     store.setSetting('calendars_$id', next.toList());
-    return reload();
+    if (imports(id)) {
+      if (shown) {
+        await sync();
+      } else {
+        events.erase(id, calendar: calendar);
+        _setCursor(id, calendar, null);
+      }
+    }
+    await reload();
   }
 
-  List<CalendarEvent> eventsOn(DateTime day) =>
-      _events[dateOnly(day)] ?? const [];
+  List<CalendarEvent> eventsOn(DateTime day) {
+    final live = _live[dateOnly(day)];
+    final kept = events.on(day);
+    if (live == null) return kept.length < 2 ? kept : _sorted(kept);
+    return _sorted([...live, ...kept]);
+  }
+
+  static List<CalendarEvent> _sorted(List<CalendarEvent> list) => [...list]
+    ..sort(
+      (a, b) => a.allDay != b.allDay
+          ? (a.allDay ? -1 : 1)
+          : a.start.compareTo(b.start),
+    );
 
   /// Loads events for a visible range, with a margin so paging feels instant.
   void ensure(DateTime from, DateTime to) {
@@ -169,20 +256,15 @@ class CalendarHub extends ChangeNotifier {
     final to = _to ?? addDays(store.today, 62);
     final next = <DateTime, List<CalendarEvent>>{};
     for (final e in _backends.entries.toList()) {
+      if (imports(e.key)) continue;
       final mirror = CalendarBridge(store, e.value).targetCalendar;
       // Mirrored tasks are already on screen as tasks.
       final ids = shownIn(e.key).where((c) => c != mirror);
       if (ids.isEmpty) continue;
       try {
         for (final event in await e.value.events(from, to, ids)) {
-          var day = dateOnly(event.start);
-          // An event ending at midnight does not touch the next day.
-          final last = event.allDay
-              ? dateOnly(event.end)
-              : dateOnly(event.end.subtract(const Duration(seconds: 1)));
-          for (var i = 0; i < 366 && (i == 0 || !day.isAfter(last)); i++) {
+          for (final day in event.days) {
             (next[day] ??= []).add(event);
-            day = addDays(day, 1);
           }
         }
         _errors.remove(e.key);
@@ -190,18 +272,106 @@ class CalendarHub extends ChangeNotifier {
         _errors[e.key] = describe(error);
       }
     }
-    for (final list in next.values) {
-      list.sort(
-        (a, b) => a.allDay != b.allDay
-            ? (a.allDay ? -1 : 1)
-            : a.start.compareTo(b.start),
-      );
-    }
-    _events = next;
+    _live = next;
     notifyListeners();
   }
 
-  // ---------------------------------------------------------------- mirror
+  // ---------------------------------------------------------------- import
+
+  /// Whether events are brought into the app instead of only shown.
+  bool imports(String id) =>
+      _backends[id] is ImportBackend &&
+      (store.setting<bool>('import_$id') ?? id == 'google');
+
+  Future<void> setImport(String id, bool on) async {
+    store.setSetting('import_$id', on);
+    if (on) {
+      await sync();
+    } else {
+      events.erase(id);
+      store.saveModule('import_$id', <String, dynamic>{});
+    }
+    await reload();
+  }
+
+  void _setCursor(String id, String calendar, String? cursor) {
+    final module = store.module('import_$id');
+    store.saveModule('import_$id', {
+      ...module,
+      'cursors': {...?(module['cursors'] as Map?), calendar: cursor},
+    });
+  }
+
+  Future<void> _import(String id, ImportBackend backend) async {
+    final generation = store.generation;
+    bool stopped() =>
+        store.generation != generation || _backends[id] != backend;
+    final mirror = CalendarBridge(store, backend).targetCalendar;
+    IntegrationException? problem;
+    for (final calendar in calendarsOf(id)) {
+      if (calendar.id == mirror || !shownIn(id).contains(calendar.id)) continue;
+      var cursor =
+          (store.module('import_$id')['cursors'] as Map?)?[calendar.id]
+              as String?;
+      for (final w in events.waiting(id, calendar.id)) {
+        try {
+          w.gone
+              ? await backend.delete(w.event)
+              : await backend.update(w.event, w.draft, only: w.changed);
+          events.settled(w.event.key!, sent: w.draft);
+        } on EventGone {
+          events.settled(w.event.key!, drop: true);
+        } on RequestRefused catch (e) {
+          // Not allowed to change this one: show it as the calendar has it.
+          events.settled(w.event.key!, drop: true);
+          cursor = null;
+          problem = e;
+        }
+        if (stopped()) return;
+      }
+      final pull = await backend.pull(calendar.id, cursor, store.clock());
+      if (stopped()) return;
+      events.merge(id, calendar, pull);
+      _setCursor(id, calendar.id, pull.cursor);
+    }
+    if (problem != null) throw problem;
+  }
+
+  // ---------------------------------------------------------------- delete
+
+  /// Everything in the app that came from this connection.
+  ({int events, int tasks}) dataOf(String id) => (
+    events: events.count(id),
+    tasks: id != 'google'
+        ? 0
+        : TaskBridge.linked(
+            store,
+            GoogleTasks.module,
+          ).where((t) => store.task(t) != null).length,
+  );
+
+  /// Deletes that data from the app and leaves the calendar service alone.
+  /// Returns the keys of the events, for others that link to them.
+  Future<Set<String>> deleteData(String id) async {
+    if (isConnected(id)) await disconnect(id);
+    if (id == 'google') {
+      final tasks = TaskBridge.linked(store, GoogleTasks.module);
+      final projects = TaskBridge.projects(store, GoogleTasks.module);
+      // First, so nothing that follows can reach Google.
+      TaskBridge.disconnect(store, GoogleTasks.module);
+      for (final task in tasks) {
+        if (store.task(task) != null) store.deleteTask(task);
+      }
+      for (final project in projects) {
+        if (!store.tasks.any((t) => t.projectId == project)) {
+          store.deleteProject(project);
+        }
+      }
+    }
+    return events.erase(id);
+  }
+
+  // ------------------------------------------------------------------ sync
 
   bool mirrors(String id) =>
       _backends[id] != null &&
@@ -215,30 +385,36 @@ class CalendarHub extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final existing = calendarsOf(id)
-        .where((c) => c.name == calendarName && c.writable)
-        .firstOrNull;
-    bridge.targetCalendar =
-        existing?.id ?? await backend.createCalendar(calendarName);
-    await _loadCalendars(id);
+    if (!mirrors(id)) {
+      final existing = calendarsOf(id)
+          .where((c) => c.name == calendarName && c.writable)
+          .firstOrNull;
+      bridge.targetCalendar =
+          existing?.id ?? await backend.createCalendar(calendarName);
+      await _loadCalendars(id);
+    }
     await sync();
   }
 
-  /// Runs every active mirror once.
+  /// Runs everything that is switched on once.
   Future<void> sync() async {
-    if (_busy) return;
+    if (_busy || store.mode == 'signed_out') return;
     _busy = true;
     notifyListeners();
     try {
       for (final e in _backends.entries.toList()) {
-        if (!mirrors(e.key)) continue;
+        final backend = e.value;
         try {
-          await CalendarBridge(store, e.value).run();
+          if (imports(e.key)) await _import(e.key, backend as ImportBackend);
+          if (mirrors(e.key)) await CalendarBridge(store, backend).run();
+          if (e.key == 'google') await _syncGoogleTasks();
           _errors.remove(e.key);
           store.setSetting(
             'calendar_run_${e.key}',
             DateTime.now().toIso8601String(),
           );
+        } on SyncStopped {
+          return;
         } catch (error) {
           _errors[e.key] = describe(error);
         }
@@ -247,5 +423,29 @@ class CalendarHub extends ChangeNotifier {
       _busy = false;
       notifyListeners();
     }
+  }
+
+  /// Google Tasks is a separate permission, so the calendar works without it.
+  String? tasksNote;
+
+  Future<void> _syncGoogleTasks() async {
+    final backend = _googleTasks;
+    if (backend == null || !imports('google')) return;
+    try {
+      await TaskBridge(store, backend).run();
+      tasksNote = null;
+    } on RequestRefused catch (e) {
+      if (e.status != 403) rethrow;
+      tasksNote = e.message.contains('scope')
+          ? 'Tasks from Google are not included yet. Disconnect and sign in '
+                'again to allow it.'
+          : 'Tasks from Google are not included: ${e.message}';
+    }
+  }
+
+  @override
+  void dispose() {
+    events.removeListener(notifyListeners);
+    super.dispose();
   }
 }

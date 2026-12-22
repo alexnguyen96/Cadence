@@ -109,6 +109,18 @@ class _TaskDetailState extends State<TaskDetail> {
       toastOn(messenger, 'Files need a Todoist account');
       return;
     }
+    if (_store.isVaultOn &&
+        !await confirm(
+          context,
+          title: 'Files are not locked',
+          body:
+              'Your key locks text. A file you attach is stored in Todoist as '
+              'it is, with its name.',
+          action: 'Choose a file',
+          danger: false,
+        )) {
+      return;
+    }
     final file = await FilePicker.pickFile();
     if (file == null || !mounted) return;
     setState(() => _uploading = true);
@@ -350,7 +362,9 @@ class _TaskDetailState extends State<TaskDetail> {
                       for (final r in reminders)
                         Line(
                           title: _reminderText(context, r),
-                          subtitle: r.isLocalOnly ? 'On this iPhone' : null,
+                          subtitle: r.isLocalOnly
+                              ? 'On this $deviceName'
+                              : null,
                           icon: r.type == 'location'
                               ? LucideIcons.mapPin
                               : LucideIcons.bell,
@@ -442,7 +456,7 @@ class _TaskDetailState extends State<TaskDetail> {
                         Padding(
                           padding: const EdgeInsets.only(top: 10),
                           child: Text(
-                            'Kept on this iPhone because the ${store.planName} '
+                            'Kept on this $deviceName because the ${store.planName} '
                             'plan does not store it: '
                             '${t.deviceOnlyFields.join(', ')}.',
                             style: context.type.bodySmall,

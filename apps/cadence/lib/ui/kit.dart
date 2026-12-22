@@ -464,16 +464,26 @@ class Pick extends StatelessWidget {
     required this.label,
     this.icon,
     this.iconColor,
+    this.textColor,
     this.selected = false,
     this.muted = false,
+    this.compact = false,
+    this.iconOnly = false,
     required this.onTap,
     this.onClear,
   });
   final String label;
   final IconData? icon;
   final Color? iconColor;
+  final Color? textColor;
   final bool selected;
   final bool muted;
+
+  /// 34 px high. The caller gives it a touch area of at least 44 px.
+  final bool compact;
+
+  /// [label] is then only spoken.
+  final bool iconOnly;
   final VoidCallback? onTap;
   final VoidCallback? onClear;
 
@@ -484,51 +494,57 @@ class Pick extends StatelessWidget {
         ? c.onInk
         : muted
         ? c.body
-        : c.ink;
+        : textColor ?? c.ink;
+    final height = compact ? 34.0 : 40.0;
+    final side = compact ? 10.0 : 12.0;
     return Semantics(
       button: true,
       selected: selected,
+      label: iconOnly ? label : null,
       child: PressBox(
         fill: selected ? c.ink : c.surface,
         pressed: text.withValues(alpha: selected ? .18 : .08),
         shape: RoundedRectangleBorder(
-          borderRadius: Corners.large,
+          borderRadius: compact ? Corners.small : Corners.large,
           side: BorderSide(color: selected ? c.ink : c.line),
         ),
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
+          constraints: BoxConstraints(minHeight: height),
           child: Padding(
-            padding: EdgeInsets.only(left: 12, right: onClear == null ? 12 : 0),
+            padding: EdgeInsets.only(
+              left: side,
+              right: onClear == null ? side : 0,
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (icon != null) ...[
+                if (icon != null)
                   Icon(
                     icon,
-                    size: 16,
+                    size: compact ? 15 : 16,
                     color: selected ? text : iconColor ?? c.body,
                   ),
-                  const SizedBox(width: 7),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.type.labelMedium?.copyWith(color: text),
+                if (icon != null && !iconOnly) const SizedBox(width: 7),
+                if (!iconOnly)
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.type.labelMedium?.copyWith(color: text),
+                    ),
                   ),
-                ),
                 if (onClear != null)
                   Semantics(
                     label: 'Remove $label',
                     button: true,
                     child: InkWell(
-                      borderRadius: Corners.large,
+                      borderRadius: compact ? Corners.small : Corners.large,
                       onTap: onClear,
                       child: SizedBox(
                         width: 34,
-                        height: 40,
+                        height: height,
                         child: Icon(LucideIcons.x, size: 14, color: text),
                       ),
                     ),

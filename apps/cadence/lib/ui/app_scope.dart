@@ -4,7 +4,8 @@ import '../data/store.dart';
 import '../services/services.dart';
 
 // The store's queries and commands are extensions, so screens need them too.
-export '../data/store.dart' show StoreCommands, StoreQueries, SyncPhase;
+export '../data/store.dart'
+    show StoreCommands, StoreQueries, StoreVault, SyncPhase;
 
 /// Gives the widget tree access to the services and rebuilds with the store.
 class AppScope extends InheritedNotifier<AppStore> {
