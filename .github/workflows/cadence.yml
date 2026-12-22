@@ -1,8 +1,8 @@
 name: Cadence
 
-# Builds apps/cadence for iPhone, Android, Mac and the web. The iPhone and Mac
-# apps are not signed. See apps/cadence/README.md for installing them and for
-# the optional variable and secrets.
+# Builds Cadence for iPhone, Android, Mac and the web. The iPhone and Mac apps
+# are not signed. See README.md for installing them and for the optional variable
+# and secrets.
 on:
   workflow_dispatch:
     inputs:
@@ -11,9 +11,9 @@ on:
         type: boolean
         default: false
   push:
-    paths:
-      - 'apps/cadence/**'
-      - '.github/workflows/cadence.yml'
+    paths-ignore:
+      - '**.md'
+      - LICENSE
 
 concurrency:
   group: cadence-${{ github.ref }}
@@ -29,7 +29,6 @@ env:
 defaults:
   run:
     shell: bash
-    working-directory: apps/cadence
 
 jobs:
   test:
@@ -85,7 +84,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: Cadence-iPhone
-          path: apps/cadence/build/ipa/Cadence-unsigned.ipa
+          path: build/ipa/Cadence-unsigned.ipa
           if-no-files-found: error
 
   android:
@@ -128,7 +127,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: Cadence-Android
-          path: apps/cadence/build/Cadence.apk
+          path: build/Cadence.apk
           if-no-files-found: error
 
   mac:
@@ -157,7 +156,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: Cadence-Mac
-          path: apps/cadence/build/mac/Cadence-Mac.zip
+          path: build/mac/Cadence-Mac.zip
           if-no-files-found: error
 
   web:
@@ -181,12 +180,12 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: Cadence-web
-          path: apps/cadence/build/web
+          path: build/web
           if-no-files-found: error
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: inputs.publish_web
         with:
-          path: apps/cadence/build/web
+          path: build/web
 
   publish:
     name: Publish the web app

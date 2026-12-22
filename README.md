@@ -2,8 +2,9 @@
 
 Todoist tasks, Pomodoro focus and a calendar in one app for iPhone, Android, Mac
 and the browser. Tasks live in your own Todoist account, on a CalDAV server you
-choose, or only on your device. Cadence is based on Pomodoist and licensed under
-AGPL-3.0-only.
+choose, or only on your device. Cadence is based on
+[Pomodoist](https://github.com/Kabanya/Pomodoist) and licensed under
+[AGPL-3.0-only](LICENSE).
 
 Not created by, affiliated with, or supported by Doist.
 
@@ -105,7 +106,7 @@ there.
 
 ## Get the apps
 
-The [Cadence workflow](../../.github/workflows/cadence.yml) builds all four on
+The [Cadence workflow](.github/workflows/cadence.yml) builds all four on
 GitHub's computers, so you need neither a Mac nor any tools.
 
 1. Push this repository to a GitHub repository you own, with Actions enabled.
@@ -137,7 +138,7 @@ Android only installs an update signed with the same key as the installed app.
 Without your own key every build gets a new one, and you would have to uninstall
 the app and lose what is only stored on the phone. Set up a key once:
 
-1. Run `apps/cadence/tool/android_key.sh ~/cadence.jks`. It needs Java.
+1. Run `tool/android_key.sh ~/cadence.jks`. It needs Java.
 2. In your GitHub repository, open **Settings, Secrets and variables, Actions**
    and add the two printed values as secrets, `ANDROID_KEYSTORE_BASE64` and
    `ANDROID_KEYSTORE_PASSWORD`.
@@ -245,8 +246,7 @@ new title there.
 
 ## Development
 
-Uses the Flutter version pinned in [.fvmrc](../../.fvmrc). Run in
-`apps/cadence`:
+Uses the Flutter version pinned in [.fvmrc](.fvmrc):
 
 ```sh
 flutter pub get
@@ -278,6 +278,7 @@ CALDAV_URL=http://localhost:5232 CALDAV_USER=test CALDAV_PASSWORD=test \
 | `lib/services` | Notifications, sounds, CSV, key storage, app lock |
 | `lib/ui` | Screens by topic; `common` holds theme, components and e-ink mode |
 
-The [Cadence section](../../docs/design-system.md#cadence) of the design system
-holds the interface rules. `tool/illustrations.py` generates the artwork and the
-icons. `assets/fonts` is Roboto by Google, under the Apache License 2.0.
+The interface rules are in the [design system](docs/design-system.md).
+`tool/illustrations.py` generates the artwork and the icons. The focus sounds
+come from Pomodoist. `assets/fonts` is Roboto by Google, under the Apache
+License 2.0.

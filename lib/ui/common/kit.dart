@@ -11,8 +11,7 @@ import 'paper.dart';
 import 'theme.dart';
 import 'app_scope.dart';
 
-/// Shared Cadence components. The rules behind them are in the "Cadence"
-/// section of docs/design-system.md.
+/// Shared components. The rules behind them are in docs/design-system.md.
 
 /// "Schedule Work": the first half in ink, the second in light grey.
 class TwoTone extends StatelessWidget {

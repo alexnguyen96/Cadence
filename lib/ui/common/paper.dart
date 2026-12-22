@@ -8,7 +8,7 @@ import '../../focus/focus_controller.dart';
 
 /// The mode for e-ink screens, on Android only. Black on white, nothing that
 /// moves, and pages that turn instead of lists that scroll. The rules are in
-/// the "Cadence" section of docs/design-system.md.
+/// docs/design-system.md.
 abstract final class Paper {
   /// The same for the whole app, so colours can be asked for anywhere.
   static bool isOn = false;

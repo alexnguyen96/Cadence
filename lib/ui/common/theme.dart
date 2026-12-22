@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'paper.dart';
 
-/// Cadence's palette. See "Cadence" in docs/design-system.md.
+/// Cadence's palette. See docs/design-system.md.
 @immutable
 class Palette extends ThemeExtension<Palette> {
   const Palette({
