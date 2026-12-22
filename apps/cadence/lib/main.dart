@@ -58,7 +58,9 @@ class _CadenceAppState extends State<CadenceApp> {
         return MaterialApp(
           title: 'Cadence',
           debugShowCheckedModeBanner: false,
-          scrollBehavior: Paper.isOn ? const PaperScroll() : null,
+          scrollBehavior: Paper.isOn
+              ? const PaperScroll()
+              : const PointerScroll(),
           themeMode: switch (store.setting<String>('theme')) {
             _ when Paper.isOn => ThemeMode.light,
             'light' => ThemeMode.light,

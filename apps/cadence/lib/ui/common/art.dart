@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'paper.dart';
 import 'theme.dart';
 
 /// A line illustration from assets/art, recoloured for the current theme.
@@ -38,7 +39,12 @@ class _Colors extends ColorMapper {
   ) => switch (color.toARGB32()) {
     0xFF24242A => c.ink,
     0xFFFFFFFF => c.canvas,
-    0xFFE6E6EA => dark ? c.line : color,
+    0xFFE6E6EA =>
+      Paper.isOn
+          ? c.tint
+          : dark
+          ? c.line
+          : color,
     0xFFC9C9CF => c.faint,
     0xFFA4473C => c.accent,
     _ => color,
@@ -46,9 +52,12 @@ class _Colors extends ColorMapper {
 
   @override
   bool operator ==(Object other) =>
-      other is _Colors && other.dark == dark && other.c.accent == c.accent;
+      other is _Colors &&
+      other.dark == dark &&
+      other.c.ink == c.ink &&
+      other.c.accent == c.accent;
   @override
-  int get hashCode => Object.hash(dark, c.accent);
+  int get hashCode => Object.hash(dark, c.ink, c.accent);
 }
 
 /// The thin circles scattered behind headings.
@@ -57,8 +66,11 @@ class Rings extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      CustomPaint(painter: _RingPainter(context.ink.line), child: child);
+  Widget build(BuildContext context) => CustomPaint(
+    // On e-ink every mark should mean something.
+    painter: Paper.isOn ? null : _RingPainter(context.ink.line),
+    child: child,
+  );
 }
 
 class _RingPainter extends CustomPainter {

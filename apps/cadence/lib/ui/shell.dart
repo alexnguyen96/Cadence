@@ -81,6 +81,13 @@ class _ShellState extends State<Shell> {
     }
   }
 
+  /// Android's back button: through the open pages, then to Today, then out.
+  Future<void> _back() async {
+    if (await _keys[_tab].currentState?.maybePop() ?? false) return;
+    if (_tab != 0) return _select(0);
+    await SystemNavigator.pop();
+  }
+
   void _select(int tab) {
     if (tab == _tab) {
       _keys[tab].currentState?.popUntil((r) => r.isFirst);
@@ -138,7 +145,7 @@ class _ShellState extends State<Shell> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) _keys[_tab].currentState?.maybePop();
+        if (!popped) unawaited(_back());
       },
       child: Scaffold(
         resizeToAvoidBottomInset: false,

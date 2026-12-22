@@ -1,8 +1,9 @@
 # Cadence
 
-An iPhone app that combines Todoist tasks, Pomodoro focus and a calendar. Tasks
-live in your own Todoist account, on a CalDAV server you choose, or only on the
-phone. Cadence is based on Pomodoist and licensed under AGPL-3.0-only.
+Todoist tasks, Pomodoro focus and a calendar in one app for iPhone, Android, Mac
+and the browser. Tasks live in your own Todoist account, on a CalDAV server you
+choose, or only on your device. Cadence is based on Pomodoist and licensed under
+AGPL-3.0-only.
 
 Not created by, affiliated with, or supported by Doist.
 
@@ -11,7 +12,7 @@ Not created by, affiliated with, or supported by Doist.
 - **Tasks:** projects, sub-projects, sections, sub-tasks, labels, filters,
   priorities, deadlines, durations, reminders, comments, files, sharing, list,
   board and calendar layouts, bulk edits, undo and CSV templates.
-- **Quick Add:** Todoist's typed syntax, understood on the phone.
+- **Quick Add:** Todoist's typed syntax, understood on the device.
 - **Calendar:** month, week, three-day, day and list views, with drag to
   reschedule and resize, and a tray of unscheduled tasks.
 - **Focus:** presets, strict sessions, estimates, distractions, sounds, reports,
@@ -21,6 +22,8 @@ Not created by, affiliated with, or supported by Doist.
   Calendar and Google Tasks, Apple Calendar, and Notion.
 - **Privacy:** optional encryption with your own key, app lock, hidden
   notifications, and no analytics.
+- **E-ink:** the Android app is made for e-ink screens first and has a switch
+  for normal ones.
 
 ### Quick Add
 
@@ -42,20 +45,21 @@ plain text. Several lines become several tasks.
 
 ## Where data is stored
 
-Changes are saved on the phone first and sent to Todoist when it is reachable.
-Anything your Todoist plan does not store stays on the phone and is marked
-"On this iPhone". It does not appear in other Todoist apps.
+Changes are saved on the device first and sent to Todoist when it is reachable.
+Anything your Todoist plan does not store stays on the device and is marked, for
+example "On this iPhone". It does not appear in other Todoist apps or in Cadence
+on your other devices.
 
 | Data | Location |
 |---|---|
 | Tasks, projects, sections, labels, filters, comments | Todoist |
-| Deadlines, durations and timed reminders the plan rejects | iPhone |
-| Projects and filters above the plan limit | iPhone; their tasks go to the Todoist Inbox |
-| Focus sessions, estimates, habits, status, blockers, view options | iPhone |
-| Events brought in from calendars | iPhone and their calendar |
-| Sign-ins and your privacy key | iOS Keychain |
+| Deadlines, durations and timed reminders the plan rejects | Device |
+| Projects and filters above the plan limit | Device; their tasks go to the Todoist Inbox |
+| Focus sessions, estimates, habits, status, blockers, view options | Device |
+| Events brought in from calendars | Device and their calendar |
+| Sign-ins and your privacy key | Keychain (iPhone, Mac), Keystore (Android), browser storage (web) |
 
-Without an account, everything is on the iPhone. Use **Settings, Export a
+Without an account, everything is on the device. Use **Settings, Export a
 backup** before deleting the app or signing out.
 
 ## Privacy
@@ -64,8 +68,8 @@ Cadence has no server, analytics or ads. It only contacts the services you
 connect. Everything below is optional and off at first, under **Settings,
 Privacy**.
 
-**Lock with your key.** Cadence creates a key on the phone and shows it once as a
-recovery code. With it, text is encrypted (AES-256-GCM) before it is sent, and
+**Lock with your key.** Cadence creates a key on the device and shows it once as
+a recovery code. With it, text is encrypted (AES-256-GCM) before it is sent, and
 only devices with the code can read it. Todoist, Notion, CalDAV servers and
 exported backups are switched separately.
 
@@ -79,40 +83,90 @@ exported backups are switched separately.
 - **Losing the recovery code loses the text.** Nobody can restore it.
 - Other apps on the same account, including Todoist's own, only show 🔒. Their
   search, emails and integrations cannot use the text.
-- Todoist may keep older readable copies in its activity log and backups. Locking
-  protects best in a new account.
-- Todoist itself offers no end-to-end encryption, so this works around it: labels
-  and dates must stay readable for Todoist's filters and repeats.
+- Todoist may keep older readable copies in its activity log and backups.
+  Locking protects best in a new account.
+- Todoist itself offers no end-to-end encryption, so this works around it:
+  labels and dates must stay readable for Todoist's filters and repeats.
 
-**On the iPhone.** Face ID or passcode before tasks are shown, a cover in the app
-switcher, notifications without titles, and keeping the data out of iCloud and
-computer backups.
+**On the device.** Face, fingerprint or passcode before tasks are shown, a cover
+in the app switcher (iPhone, Android), and notifications without titles. On the
+iPhone the data can be kept out of iCloud and computer backups; on Android it is
+never backed up.
 
-**Without Todoist.** Choose **Use without an account** on the first screen. Quick
-Add works the same, because it runs on the phone. Connect a CalDAV server to have
-the tasks on other devices. Signing in to Todoist later moves them there.
+**In the browser.** Anyone who can use your browser profile can read the tasks,
+because browsers offer no safe place for keys. Emoji and scripts Roboto lacks,
+such as Chinese, are loaded from Google's font server, which sees your address
+but not your text. The apps do neither.
 
-## Get an IPA without a Mac
+**Without Todoist.** Choose **Use without an account** on the first screen.
+Quick Add works the same, because it runs on the device. Connect a CalDAV server
+to have the tasks on other devices. Signing in to Todoist later moves them
+there.
 
-iOS apps can only be compiled with Xcode on macOS. The
-[Cadence iOS workflow](../../.github/workflows/cadence-ios.yml) does this on a
-GitHub-hosted Mac.
+## Get the apps
+
+The [Cadence workflow](../../.github/workflows/cadence.yml) builds all four on
+GitHub's computers, so you need neither a Mac nor any tools.
 
 1. Push this repository to a GitHub repository you own, with Actions enabled.
-2. Open **Actions, Cadence iOS** and wait for the run, or choose
-   **Run workflow**.
-3. Download the `Cadence-unsigned-ipa` artifact and unzip it.
-4. Install `Cadence-unsigned.ipa` with Sideloadly or AltStore, which sign it with
-   your Apple ID.
-5. On the iPhone, trust the certificate under **Settings, General, VPN & Device
-   Management**, and turn on **Developer Mode** under **Privacy & Security**.
+2. Open **Actions, Cadence** and wait for the run, or choose **Run workflow**.
+3. Download the artifact you need and unzip it.
+
+| Artifact | Contents |
+|---|---|
+| `Cadence-iPhone` | `Cadence-unsigned.ipa` |
+| `Cadence-Android` | `Cadence.apk`, Android 7 or later |
+| `Cadence-Mac` | `Cadence-Mac.zip`, macOS 12 or later, Apple and Intel chips |
+| `Cadence-web` | The files of the web app |
+
+### iPhone
+
+Install the IPA with Sideloadly or AltStore, which sign it with your Apple ID.
+Then trust the certificate under **Settings, General, VPN & Device Management**,
+and turn on **Developer Mode** under **Privacy & Security**.
 
 With a free Apple ID the app stops opening after 7 days until it is installed
-again. Installing over the existing app keeps its data. The build needs no
-signing secrets and uses no paid entitlements.
+again. Installing over the existing app keeps its data.
 
-With a Mac, open `ios/Runner.xcworkspace`, choose your team under **Signing &
-Capabilities**, and run.
+### Android
+
+Open the APK on the phone and allow the installation. The first screen asks for
+the kind of display; it can be changed later under **Settings, Look and feel**.
+
+Android only installs an update signed with the same key as the installed app.
+Without your own key every build gets a new one, and you would have to uninstall
+the app and lose what is only stored on the phone. Set up a key once:
+
+1. Run `apps/cadence/tool/android_key.sh ~/cadence.jks`. It needs Java.
+2. In your GitHub repository, open **Settings, Secrets and variables, Actions**
+   and add the two printed values as secrets, `ANDROID_KEYSTORE_BASE64` and
+   `ANDROID_KEYSTORE_PASSWORD`.
+3. Keep the file and the password somewhere safe, and out of the repository.
+
+Reminders at a place only work on the iPhone.
+
+### Mac
+
+Move **Cadence** into **Applications** and open it. macOS blocks it the first
+time, because it is not signed with a paid Apple account. Choose **Open Anyway**
+under **System Settings, Privacy & Security**.
+
+Q or Command N adds a task, / or Command F searches, Command 1 to 4 changes the
+tab. The Mac's own calendars are not available; use Google Calendar with your
+client ID.
+
+### Web
+
+GitHub can host it: under **Settings, Pages**, choose **GitHub Actions** as the
+source, then run the workflow with **Publish the web app** ticked. The page is
+public, but it contains no data; every visitor signs in to their own account. Or
+put the files of `Cadence-web` at the root of any HTTPS server.
+
+Browsers limit what a page may do:
+
+- Notifications, the app lock and Google Calendar are not available.
+- Nextcloud and most CalDAV servers refuse connections from web pages.
+- Only one tab can be open at a time.
 
 ## Connect services
 
@@ -123,8 +177,8 @@ Integrations** in Todoist.
 
 If that page does not work, choose **Use an API token instead** and paste the
 token from [Todoist, Settings, Integrations,
-Developer](https://app.todoist.com/app/settings/integrations/developer). It gives
-full access to the account, so treat it like a password.
+Developer](https://app.todoist.com/app/settings/integrations/developer). It
+gives full access to the account, so treat it like a password.
 
 **Nextcloud, Tasks.org and other CalDAV services.** Under **Settings, Connected
 apps**, choose a service. Each project becomes a task list and each list a
@@ -144,17 +198,18 @@ both ways. Comments, files and deadlines do not. Cadence can use Todoist and one
 CalDAV service at once, which keeps a full copy of your tasks on that server.
 Proton and Tuta offer no way to sync tasks.
 
-**Google Calendar.** Two ways:
+**Google Calendar.** Two ways on phones, the second one also on a Mac:
 
-- *Account from Settings.* Add the account under iOS **Settings, Apps, Calendar,
-  Calendar Accounts**, then choose it in Cadence. Nothing to set up, but without
-  Google Tasks.
-- *Sign in with Google.* Also brings in Google Tasks. Google only allows this for
-  registered apps, so the build needs a client ID once:
+- *Account from Settings.* Add the account in the phone's settings, on the
+  iPhone under **Apps, Calendar, Calendar Accounts**, then choose it in Cadence.
+  Nothing to set up, but without Google Tasks. On Android the calendar named
+  Cadence then stays on the phone.
+- *Sign in with Google.* Also brings in Google Tasks. Google only allows this
+  for registered apps, so you need a client ID once:
 
   1. Create a project in the [Google Cloud
-     console](https://console.cloud.google.com/) and enable the **Google Calendar
-     API** and the **Google Tasks API**.
+     console](https://console.cloud.google.com/) and enable the **Google
+     Calendar API** and the **Google Tasks API**.
   2. Set up the consent screen for **External** users, then choose **Publish
      app**. While it is in *Testing*, Google ends every sign-in after 7 days.
      Without a review by Google, its page shows a warning first; choose
@@ -162,25 +217,27 @@ Proton and Tuta offer no way to sync tasks.
   3. Create an OAuth client of type **iOS** with the bundle ID
      `dev.cadence.cadence`.
   4. Add it to your GitHub repository under **Settings, Secrets and variables,
-     Actions, Variables** as `GOOGLE_CLIENT_ID` and run the workflow again. Or
-     paste it into Cadence under **Use my client ID**. It is not a secret.
+     Actions, Variables** as `GOOGLE_CLIENT_ID` and run the workflow again. On
+     an iPhone or Mac you can instead paste it into Cadence under **Use my
+     client ID**. It is not a secret.
 
-After connecting, Cadence brings in all past events, those of the next two years,
-and open Google Tasks, and syncs changes both ways. Your own tasks go to a calendar named Cadence. After
-disconnecting, everything stays in Cadence and can still be edited there. **Delete
-Google Calendar data** removes it from Cadence at any time and leaves Google's
-copy alone.
+After connecting, Cadence brings in all past events, those of the next two
+years, and open Google Tasks, and syncs changes both ways. Your own tasks go to
+a calendar named Cadence. After disconnecting, everything stays in Cadence and
+can still be edited there. **Delete Google Calendar data** removes it from
+Cadence at any time and leaves Google's copy alone.
 
-**Apple Calendar.** Allow full access when asked. This covers every account added
-in iOS Settings, such as iCloud and Outlook, and works like Google Calendar.
+**Apple Calendar, or Calendars on this phone.** Allow access when asked. This
+covers every account in the phone's settings, such as iCloud, Outlook or DAVx5,
+and works like Google Calendar.
 
 **Notion.** Create an internal integration at
-[notion.so/profile/integrations](https://www.notion.so/profile/integrations) with
-permission to read, insert and update content. Open the database in Notion, add
-the integration under **Connections**, then paste the token into Cadence and
-choose the database. Tasks and the events kept in Cadence become rows, told apart
-by the **Kind** column. Repeating events get rows from 30 days back to 60 days
-ahead.
+[notion.so/profile/integrations](https://www.notion.so/profile/integrations)
+with permission to read, insert and update content. Open the database in Notion,
+add the integration under **Connections**, then paste the token into Cadence and
+choose the database. Tasks and the events kept in Cadence become rows, told
+apart by the **Kind** column. Repeating events get rows from 30 days back to 60
+days ahead.
 
 If both sides changed the same item, the version in Cadence wins. CalDAV and
 Google Tasks combine changes to different details, such as a new date here and a
@@ -188,7 +245,8 @@ new title there.
 
 ## Development
 
-Uses the Flutter version pinned in [.fvmrc](../../.fvmrc). Run in `apps/cadence`:
+Uses the Flutter version pinned in [.fvmrc](../../.fvmrc). Run in
+`apps/cadence`:
 
 ```sh
 flutter pub get
@@ -197,9 +255,10 @@ flutter test
 ```
 
 Each installation registers itself with Todoist (OAuth dynamic client
-registration with PKCE), so there is no client ID or secret to configure. Todoist
-returns to `cadence://callback`. Its documentation asks for an HTTPS address, but
-its server accepts this one (checked in December 2026).
+registration with PKCE), so there is no client ID or secret to configure.
+Todoist returns to `cadence://callback`, or to `auth.html` in the browser. Its
+documentation asks for an HTTPS address, but its server accepts the first one
+too (checked in December 2026).
 
 The live tests create and delete tasks in real accounts. They are skipped unless
 an account is given:
@@ -216,9 +275,9 @@ CALDAV_URL=http://localhost:5232 CALDAV_USER=test CALDAV_PASSWORD=test \
 | `lib/data` | Todoist sign-in and API, offline store and change queue |
 | `lib/focus` | Timer, sessions, habits |
 | `lib/integrations` | CalDAV, Google, Apple and Notion sync |
-| `lib/services` | Notifications, sounds, CSV, Keychain, app lock |
-| `lib/ui` | Theme, components, screens |
+| `lib/services` | Notifications, sounds, CSV, key storage, app lock |
+| `lib/ui` | Screens by topic; `common` holds theme, components and e-ink mode |
 
 The [Cadence section](../../docs/design-system.md#cadence) of the design system
-holds the interface rules. `tool/illustrations.py` generates the artwork and app
-icon.
+holds the interface rules. `tool/illustrations.py` generates the artwork and the
+icons. `assets/fonts` is Roboto by Google, under the Apache License 2.0.

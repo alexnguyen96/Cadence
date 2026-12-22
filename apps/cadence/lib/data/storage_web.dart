@@ -18,11 +18,16 @@ Future<bool> claimStorage() {
         .toJS;
   }
 
-  web.window.navigator.locks.request(
-    'cadence',
-    web.LockOptions(ifAvailable: true),
-    hold.toJS,
-  );
+  try {
+    web.window.navigator.locks.request(
+      'cadence',
+      web.LockOptions(ifAvailable: true),
+      hold.toJS,
+    );
+  } catch (_) {
+    // Old browsers cannot tell, and pages without HTTPS are not allowed to.
+    return Future.value(true);
+  }
   return mine.future;
 }
 

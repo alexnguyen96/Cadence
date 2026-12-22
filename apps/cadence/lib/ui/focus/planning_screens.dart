@@ -14,6 +14,7 @@ import '../common/pickers.dart';
 import '../tasks/task_actions.dart';
 import '../tasks/task_detail.dart' show taskStatuses;
 import '../common/theme.dart';
+import '../common/paper.dart';
 
 PreferredSizeWidget _bar(BuildContext context, String first, String second) =>
     AppBar(
@@ -159,6 +160,7 @@ class _Quadrant extends StatelessWidget {
                 itemCount: tasks.length,
                 itemBuilder: (context, i) {
                   final t = tasks[i];
+                  final late = t.isOverdue(context.store.clock());
                   final row = Semantics(
                     button: true,
                     child: InkWell(
@@ -183,9 +185,10 @@ class _Quadrant extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: context.type.labelSmall?.copyWith(
-                                  color: t.isOverdue(context.store.clock())
-                                      ? c.danger
-                                      : c.body,
+                                  color: late ? c.danger : c.body,
+                                  fontWeight: late && Paper.isOn
+                                      ? FontWeight.w800
+                                      : null,
                                 ),
                               ),
                           ],

@@ -87,7 +87,13 @@ Future<void> _nextcloud(BuildContext context) async {
   try {
     final login = await NextcloudLogin.start(server);
     if (!context.mounted) return;
-    await launchUrl(login.page, mode: LaunchMode.inAppBrowserView);
+    final inApp = await supportsLaunchMode(LaunchMode.inAppBrowserView);
+    await launchUrl(
+      login.page,
+      mode: inApp
+          ? LaunchMode.inAppBrowserView
+          : LaunchMode.externalApplication,
+    );
     if (!context.mounted) return;
     final waiting = showSheet<void>(
       context,
