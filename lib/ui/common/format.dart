@@ -36,9 +36,9 @@ String monthShort(DateTime d) => monthNames[d.month - 1].substring(0, 3);
 String shortDate(DateTime d, {int? thisYear}) =>
     '${d.day} ${monthShort(d)}${thisYear != null && thisYear != d.year ? ' ${d.year}' : ''}';
 
-/// "Wednesday, 23 December".
+/// "Wednesday 23 December".
 String fullDay(DateTime d) =>
-    '${weekdayNames[d.weekday - 1]}, ${d.day} ${monthNames[d.month - 1]}';
+    '${weekdayNames[d.weekday - 1]} ${d.day} ${monthNames[d.month - 1]}';
 
 /// "Today", "Tomorrow", "Friday" within a week, then "12 Mar".
 String friendlyDay(DateTime d, DateTime today) =>

@@ -68,6 +68,6 @@ void main() {
   });
 
   test('a full day is written out', () {
-    expect(fullDay(DateTime(2026, 12, 23)), 'Wednesday, 23 December');
+    expect(fullDay(DateTime(2026, 12, 23)), 'Wednesday 23 December');
   });
 }
