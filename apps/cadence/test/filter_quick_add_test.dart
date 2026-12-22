@@ -158,6 +158,27 @@ void main() {
       expect((r.content, r.date), ('Watch friday movie', null));
     });
 
+    test('what a button inserts is read back and can be cut out', () {
+      for (final (text, kind) in [
+        ('2026-12-25 17:00 for 45min', TokenKind.date),
+        ('every fri', TokenKind.date),
+        ('p1', TokenKind.priority),
+        ('3p', TokenKind.estimate),
+        ('{2026-12-30}', TokenKind.deadline),
+        ('!10 min before', TokenKind.reminder),
+        (labelToken('travel'), TokenKind.label),
+        (labelToken('long haul'), TokenKind.label),
+        ('#Work Trips', TokenKind.project),
+      ]) {
+        final input = 'Write $text notes';
+        final token = parser.parse(input).tokens.single;
+        expect((token.kind, token.text), (kind, text));
+        expect(cutTokens(input, [token]), 'Write notes');
+      }
+      const all = 'p1 Write every fri';
+      expect(cutTokens(all, parser.parse(all).tokens), 'Write ');
+    });
+
     test('leaves web links and fractions of words alone', () {
       const text = 'Read https://a.co/b#c and C++ p5 notes';
       expect(parser.parse(text).content, text);

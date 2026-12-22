@@ -49,6 +49,21 @@ void main() {
     return store.addFromQuickAdd(parser.parse(text));
   }
 
+  test('signing in again keeps the account and its waiting changes', () async {
+    store.addTask(content: 'Write');
+    final waiting = store.pendingCount;
+    final other = FakeTodoist()..userId = 'someone-else';
+    await expectLater(
+      store.signIn(TodoistApi('t', client: other.client)),
+      throwsA(isA<TodoistFailure>()),
+    );
+    expect(store.pendingCount, waiting);
+    await store.signIn(TodoistApi('new', client: server.client));
+    expect(store.pendingCount, waiting);
+    await settle();
+    expect(server.item('Write'), isNotNull);
+  });
+
   test('a task appears at once and gets its real id after syncing', () async {
     final id = store.addTask(content: 'Write');
     expect(store.task(id)!.content, 'Write');

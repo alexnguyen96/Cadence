@@ -187,7 +187,7 @@ class _DueSheetState extends State<_DueSheet> {
           onChanged: _parse,
           decoration: InputDecoration(
             hintText: 'Type a date, like "every fri at 5pm for 1h"',
-            prefixIcon: const Icon(LucideIcons.sparkles, size: 18),
+            prefixIcon: const Icon(LucideIcons.calendar, size: 18),
             suffixIcon: _text.text.isEmpty
                 ? null
                 : Icon(

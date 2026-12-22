@@ -137,7 +137,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       _weeks == 0
                           ? 'Load the last 4 weeks'
                           : 'Load 4 more weeks',
-                      outlined: true,
+                      quiet: true,
                       busy: _busy,
                       onPressed: _older,
                     ),

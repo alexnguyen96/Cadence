@@ -4,40 +4,25 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../core/models.dart';
+import 'todoist_auth.dart';
+import 'todoist_exceptions.dart';
 
-sealed class TodoistException implements Exception {
-  const TodoistException(this.message);
-  final String message;
-  @override
-  String toString() => message;
-}
-
-/// The device is offline or Todoist did not answer.
-class TodoistUnreachable extends TodoistException {
-  const TodoistUnreachable() : super('Todoist can’t be reached right now');
-}
-
-class TodoistUnauthorized extends TodoistException {
-  const TodoistUnauthorized()
-    : super('Todoist no longer accepts this API token');
-}
-
-class TodoistBusy extends TodoistException {
-  const TodoistBusy(this.retryAfter) : super('Todoist asked us to slow down');
-  final Duration retryAfter;
-}
-
-class TodoistFailure extends TodoistException {
-  const TodoistFailure(super.message, {this.tag, this.status});
-  final String? tag;
-  final int? status;
-}
+export 'todoist_exceptions.dart';
 
 /// Thin client for Todoist's unified API v1. The token is only ever sent to
 /// api.todoist.com.
 class TodoistApi {
-  TodoistApi(this._token, {http.Client? client})
-    : _client = client ?? http.Client();
+  /// With a personal API token.
+  TodoistApi(String token, {http.Client? client})
+    : _token = token,
+      _session = null,
+      _client = client ?? http.Client();
+
+  /// With the session of a normal sign-in.
+  TodoistApi.withSession(TodoistSession session, {http.Client? client})
+    : _token = null,
+      _session = session,
+      _client = client ?? http.Client();
 
   static const _base = 'https://api.todoist.com/api/v1/';
   static const resourceTypes = [
@@ -57,19 +42,18 @@ class TodoistApi {
     'user_item_orders',
   ];
 
-  final String _token;
+  final String? _token;
+  final TodoistSession? _session;
   final http.Client _client;
-
-  Map<String, String> get _auth => {'Authorization': 'Bearer $_token'};
 
   Future<Json> sync({
     required String syncToken,
     List<Json> commands = const [],
   }) async {
     final response = await _send(
-      () => _client.post(
+      (auth) => _client.post(
         Uri.parse('${_base}sync'),
-        headers: _auth,
+        headers: auth,
         body: {
           'sync_token': syncToken,
           'resource_types': jsonEncode(resourceTypes),
@@ -84,19 +68,19 @@ class TodoistApi {
   Future<Json> get(String path, [Map<String, String> query = const {}]) async =>
       _decode(
         await _send(
-          () => _client.get(
+          (auth) => _client.get(
             Uri.parse(_base + path)
                 .replace(queryParameters: query.isEmpty ? null : query),
-            headers: _auth,
+            headers: auth,
           ),
         ),
       );
 
   Future<String> getText(String path, Map<String, String> query) async {
     final response = await _send(
-      () => _client.get(
+      (auth) => _client.get(
         Uri.parse(_base + path).replace(queryParameters: query),
-        headers: _auth,
+        headers: auth,
       ),
     );
     _check(response);
@@ -105,9 +89,9 @@ class TodoistApi {
 
   Future<Json> post(String path, Json body) async => _decode(
     await _send(
-      () => _client.post(
+      (auth) => _client.post(
         Uri.parse(_base + path),
-        headers: {..._auth, 'Content-Type': 'application/json'},
+        headers: {...auth, 'Content-Type': 'application/json'},
         body: jsonEncode(body),
       ),
     ),
@@ -120,9 +104,9 @@ class TodoistApi {
     String fileName, {
     Map<String, String> fields = const {},
   }) async => _decode(
-    await _send(() async {
+    await _send((auth) async {
       final request = http.MultipartRequest('POST', Uri.parse(_base + path))
-        ..headers.addAll(_auth)
+        ..headers.addAll(auth)
         ..fields.addAll(fields)
         ..files.add(
           http.MultipartFile.fromBytes('file', bytes, filename: fileName),
@@ -149,16 +133,27 @@ class TodoistApi {
   }
 
   Future<http.Response> _send(
-    Future<http.Response> Function() request, [
+    Future<http.Response> Function(Map<String, String> auth) request, [
     Duration timeout = const Duration(seconds: 20),
   ]) async {
-    try {
-      return await request().timeout(timeout);
-    } on TimeoutException {
-      throw const TodoistUnreachable();
-    } on http.ClientException {
-      throw const TodoistUnreachable();
+    Future<http.Response> attempt(String token) async {
+      try {
+        return await request({'Authorization': 'Bearer $token'})
+            .timeout(timeout);
+      } on TimeoutException {
+        throw const TodoistUnreachable();
+      } on http.ClientException {
+        throw const TodoistUnreachable();
+      }
     }
+
+    final session = _session;
+    if (session == null) return attempt(_token!);
+    final token = await session.token();
+    final response = await attempt(token);
+    if (response.statusCode != 401) return response;
+    // Refused means not carried out, so sending it again is safe.
+    return attempt(await session.token(refused: token));
   }
 
   static void _check(http.Response r) {
@@ -190,5 +185,8 @@ class TodoistApi {
         : {'results': decoded};
   }
 
-  void close() => _client.close();
+  void close() {
+    _session?.close();
+    _client.close();
+  }
 }

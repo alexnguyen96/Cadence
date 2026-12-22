@@ -5,7 +5,6 @@ import 'package:cadence/data/store.dart';
 import 'package:cadence/integrations/calendar_bridge.dart';
 import 'package:cadence/integrations/google_calendar.dart';
 import 'package:cadence/integrations/notion.dart';
-import 'package:cadence/services/ai.dart';
 import 'package:cadence/services/csv.dart';
 import 'package:cadence/services/demo.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -264,20 +263,6 @@ void main() {
         () => TaskCsv.import(store, 'inbox', 'foo,bar\n1,2'),
         throwsFormatException,
       );
-    });
-  });
-
-  group('AI answers', () {
-    test('are read through prose and fences', () {
-      final list = AiPlanner.parse(
-        'Sure!\n```json\n{"tasks":[{"quickAdd":"Call Mum tomorrow","subtasks":["Find number",{"quickAdd":"Dial"}]},{"quickAdd":" "}]}\n```',
-      );
-      expect(list.single.quickAdd, 'Call Mum tomorrow');
-      expect(list.single.subtasks, ['Find number', 'Dial']);
-    });
-    test('without tasks are an error', () {
-      expect(() => AiPlanner.parse('I cannot help'), throwsFormatException);
-      expect(() => AiPlanner.parse('{"tasks":[]}'), throwsFormatException);
     });
   });
 }

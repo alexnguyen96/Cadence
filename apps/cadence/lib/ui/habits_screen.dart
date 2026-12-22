@@ -290,21 +290,23 @@ class _HabitEditorState extends State<_HabitEditor> {
               Semantics(
                 button: true,
                 selected: icon == _icon,
-                child: InkWell(
+                child: PressBox(
                   onTap: () => setState(() => _icon = icon),
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: icon == _icon
-                            ? context.ink.ink
-                            : Colors.transparent,
-                        width: 1.5,
-                      ),
+                  fill: Colors.transparent,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: Corners.small,
+                    side: BorderSide(
+                      color: icon == _icon
+                          ? context.ink.ink
+                          : Colors.transparent,
+                      width: 1.5,
                     ),
-                    child: Text(icon, style: const TextStyle(fontSize: 20)),
+                  ),
+                  child: SizedBox.square(
+                    dimension: 44,
+                    child: Center(
+                      child: Text(icon, style: const TextStyle(fontSize: 20)),
+                    ),
                   ),
                 ),
               ),

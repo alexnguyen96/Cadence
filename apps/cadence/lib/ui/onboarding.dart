@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'app_scope.dart';
 import 'art.dart';
 import 'kit.dart';
-import 'shell.dart' show signInError;
-import 'task_detail.dart' show openLink;
+import 'shell.dart' show signInError, signInWithToken;
 import 'theme.dart';
 
 class Onboarding extends StatefulWidget {
@@ -15,25 +13,16 @@ class Onboarding extends StatefulWidget {
 }
 
 class _OnboardingState extends State<Onboarding> {
-  final _token = TextEditingController();
   bool _busy = false;
   String? _error;
 
-  @override
-  void dispose() {
-    _token.dispose();
-    super.dispose();
-  }
-
   Future<void> _signIn() async {
-    final token = _token.text.trim();
-    if (token.isEmpty || _busy) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await context.app.signIn(token);
+      await context.app.signIn();
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -67,49 +56,49 @@ class _OnboardingState extends State<Onboarding> {
                   ),
                   const Gap(10),
                   Text(
-                    'Your tasks stay in your own Todoist account. Sign in with '
-                    'your API token.',
+                    'Your tasks stay in your own Todoist account. You sign in '
+                    'on Todoist’s own page.',
                     textAlign: TextAlign.center,
                     style: context.type.bodySmall,
                   ),
                   const Gap(24),
-                  TextField(
-                    controller: _token,
-                    obscureText: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    textInputAction: TextInputAction.go,
-                    onChanged: (_) => setState(() => _error = null),
-                    onSubmitted: (_) => _signIn(),
-                    decoration: InputDecoration(
-                      hintText: 'Todoist API token',
-                      errorText: _error,
-                    ),
-                  ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: PlusAction(
-                      'Where do I find it?',
-                      icon: LucideIcons.externalLink,
-                      onPressed: () => openLink(
-                        context,
-                        'https://app.todoist.com/app/settings/integrations/developer',
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: context.type.bodySmall?.copyWith(
+                            color: context.ink.danger,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                  const Gap(8),
                   BlockButton(
                     'Continue with Todoist',
                     busy: _busy,
-                    onPressed: _token.text.trim().isEmpty ? null : _signIn,
+                    onPressed: _signIn,
                   ),
                   const Gap(12),
                   BlockButton(
                     'Explore with sample data',
-                    outlined: true,
+                    quiet: true,
                     onPressed: _busy ? null : context.app.startDemo,
                   ),
-                  const Gap(18),
+                  const Gap(6),
+                  Center(
+                    child: TextButton(
+                      onPressed: _busy ? null : () => signInWithToken(context),
+                      style: TextButton.styleFrom(
+                        foregroundColor: context.ink.body,
+                        textStyle: context.type.labelMedium,
+                      ),
+                      child: const Text('Use an API token instead'),
+                    ),
+                  ),
+                  const Gap(12),
                   Text(
                     'Not created by, affiliated with, or supported by Doist.',
                     textAlign: TextAlign.center,

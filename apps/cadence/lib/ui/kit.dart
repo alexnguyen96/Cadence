@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -51,7 +52,8 @@ class TwoTone extends StatelessWidget {
   }
 }
 
-/// A square outlined card. [rule] draws the heavy bottom line.
+/// A square outlined card. [rule] draws the heavy bottom line. Without it the
+/// card is a single control, with a control's round corners.
 class LineCard extends StatelessWidget {
   const LineCard({
     super.key,
@@ -75,6 +77,7 @@ class LineCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: color ?? c.surface,
         border: Border.all(color: c.line),
+        borderRadius: rule ? null : Corners.large,
       ),
       child: DecoratedBox(
         position: DecorationPosition.foreground,
@@ -87,6 +90,7 @@ class LineCard extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: onTap,
+            borderRadius: rule ? null : Corners.large,
             child: Padding(padding: padding, child: child),
           ),
         ),
@@ -107,13 +111,79 @@ class IconTile extends StatelessWidget {
     height: size,
     decoration: BoxDecoration(
       color: context.ink.tint,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: Corners.small,
     ),
     child: Icon(icon, size: size * .5, color: color ?? context.ink.ink),
   );
 }
 
-/// The filled rectangular button for a screen's one main action.
+/// Anything that is pressed as a box. Like Todoist's buttons, it shrinks a
+/// little and changes its fill while it is held.
+class PressBox extends StatefulWidget {
+  const PressBox({
+    super.key,
+    required this.child,
+    required this.onTap,
+    required this.fill,
+    this.pressed,
+    this.shape = const RoundedRectangleBorder(borderRadius: Corners.small),
+    this.elevation = 0,
+  });
+  final Widget child;
+  final VoidCallback? onTap;
+  final Color fill;
+
+  /// Laid over [fill] while held.
+  final Color? pressed;
+  final OutlinedBorder shape;
+  final double elevation;
+
+  @override
+  State<PressBox> createState() => _PressBoxState();
+}
+
+class _PressBoxState extends State<PressBox> {
+  bool _down = false;
+  Timer? _release;
+
+  @override
+  void dispose() {
+    _release?.cancel();
+    super.dispose();
+  }
+
+  void _highlight(bool down) {
+    _release?.cancel();
+    if (down) {
+      setState(() => _down = true);
+    } else {
+      // A quick tap ends before it can be seen, so it is held a moment longer.
+      _release = Timer(Motion.press, () => setState(() => _down = false));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PressScale(
+    down: _down,
+    child: Material(
+      color: widget.fill,
+      shape: widget.shape,
+      elevation: widget.elevation,
+      shadowColor: Colors.black38,
+      child: InkWell(
+        customBorder: widget.shape,
+        highlightColor:
+            widget.pressed ?? context.ink.ink.withValues(alpha: .08),
+        onTap: widget.onTap,
+        onHighlightChanged: _highlight,
+        child: widget.child,
+      ),
+    ),
+  );
+}
+
+/// The filled button for a screen's one main action. [quiet] is the grey
+/// second choice beside it.
 class BlockButton extends StatelessWidget {
   const BlockButton(
     this.label, {
@@ -121,7 +191,7 @@ class BlockButton extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.busy = false,
-    this.outlined = false,
+    this.quiet = false,
     this.danger = false,
   });
 
@@ -129,65 +199,65 @@ class BlockButton extends StatelessWidget {
   final IconData? icon;
   final VoidCallback? onPressed;
   final bool busy;
-  final bool outlined;
+  final bool quiet;
   final bool danger;
 
   @override
   Widget build(BuildContext context) {
     final c = context.ink;
     final enabled = onPressed != null && !busy;
-    final fill = outlined ? c.surface : (danger ? c.danger : c.ink);
-    final text = outlined ? (danger ? c.danger : c.ink) : c.onInk;
+    final strong = danger ? c.danger : c.ink;
+    final text = quiet ? strong : c.onInk;
     return Semantics(
       button: true,
       enabled: enabled,
       child: AnimatedOpacity(
         duration: Motion.of(context, Motion.press),
         opacity: enabled || busy ? 1 : .4,
-        child: Material(
-          color: fill,
-          shape: outlined
-              ? Border.all(color: danger ? c.danger : c.ink)
-              : const RoundedRectangleBorder(),
-          child: InkWell(
-            onTap: enabled ? onPressed : null,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 50),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: Center(
-                  widthFactor: 1,
-                  heightFactor: 1,
-                  child: busy
-                      ? SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: text,
-                          ),
-                        )
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (icon != null) ...[
-                              Icon(icon, size: 18, color: text),
-                              const SizedBox(width: 8),
-                            ],
-                            Flexible(
-                              child: Text(
-                                label,
-                                textAlign: TextAlign.center,
-                                style: context.type.labelLarge?.copyWith(
-                                  color: text,
-                                ),
+        child: PressBox(
+          fill: quiet ? context.quietFill : strong,
+          pressed: text.withValues(alpha: quiet ? .08 : .18),
+          shape: RoundedRectangleBorder(
+            borderRadius: Corners.large,
+            // The grey alone is too faint when more contrast is asked for.
+            side: quiet && MediaQuery.highContrastOf(context)
+                ? BorderSide(color: strong)
+                : BorderSide.none,
+          ),
+          onTap: enabled ? onPressed : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 50),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: busy
+                    ? SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: text,
+                        ),
+                      )
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (icon != null) ...[
+                            Icon(icon, size: 18, color: text),
+                            const SizedBox(width: 8),
+                          ],
+                          Flexible(
+                            child: Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              style: context.type.labelLarge?.copyWith(
+                                color: text,
                               ),
                             ),
-                          ],
-                        ),
-                ),
+                          ),
+                        ],
+                      ),
               ),
             ),
           ),
@@ -213,8 +283,9 @@ class PlusAction extends StatelessWidget {
   Widget build(BuildContext context) => TextButton(
     onPressed: onPressed,
     style: TextButton.styleFrom(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
       foregroundColor: context.ink.accent,
+      overlayColor: context.ink.ink,
       textStyle: context.type.titleSmall,
     ),
     child: Row(
@@ -252,9 +323,6 @@ class QuietIcon extends StatelessWidget {
     isSelected: selected,
     constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
     style: IconButton.styleFrom(
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(8)),
-      ),
       backgroundColor: selected ? context.ink.tint : null,
     ),
     icon: Icon(icon, size: size, color: color ?? context.ink.ink),
@@ -388,7 +456,8 @@ class Segments<T> extends StatelessWidget {
   }
 }
 
-/// A square selectable chip.
+/// A chip. Among choices, [selected] fills it. As a property of a new task it
+/// is [muted] while empty, then shows its value with a cross to clear it.
 class Pick extends StatelessWidget {
   const Pick({
     super.key,
@@ -396,6 +465,7 @@ class Pick extends StatelessWidget {
     this.icon,
     this.iconColor,
     this.selected = false,
+    this.muted = false,
     required this.onTap,
     this.onClear,
   });
@@ -403,62 +473,67 @@ class Pick extends StatelessWidget {
   final IconData? icon;
   final Color? iconColor;
   final bool selected;
+  final bool muted;
   final VoidCallback? onTap;
   final VoidCallback? onClear;
 
   @override
   Widget build(BuildContext context) {
     final c = context.ink;
-    final text = selected ? c.onInk : c.ink;
+    final text = selected
+        ? c.onInk
+        : muted
+        ? c.body
+        : c.ink;
     return Semantics(
       button: true,
       selected: selected,
-      child: Material(
-        color: selected ? c.ink : c.surface,
-        shape: Border.all(color: selected ? c.ink : c.line),
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
-            child: Padding(
-              padding: EdgeInsets.only(
-                left: 12,
-                right: onClear == null ? 12 : 0,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Icon(
-                      icon,
-                      size: 16,
-                      color: selected ? text : iconColor ?? c.body,
-                    ),
-                    const SizedBox(width: 7),
-                  ],
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.type.labelMedium?.copyWith(color: text),
-                    ),
+      child: PressBox(
+        fill: selected ? c.ink : c.surface,
+        pressed: text.withValues(alpha: selected ? .18 : .08),
+        shape: RoundedRectangleBorder(
+          borderRadius: Corners.large,
+          side: BorderSide(color: selected ? c.ink : c.line),
+        ),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Padding(
+            padding: EdgeInsets.only(left: 12, right: onClear == null ? 12 : 0),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(
+                    icon,
+                    size: 16,
+                    color: selected ? text : iconColor ?? c.body,
                   ),
-                  if (onClear != null)
-                    Semantics(
-                      label: 'Remove $label',
-                      button: true,
-                      child: InkWell(
-                        onTap: onClear,
-                        child: SizedBox(
-                          width: 34,
-                          height: 40,
-                          child: Icon(LucideIcons.x, size: 14, color: text),
-                        ),
+                  const SizedBox(width: 7),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.type.labelMedium?.copyWith(color: text),
+                  ),
+                ),
+                if (onClear != null)
+                  Semantics(
+                    label: 'Remove $label',
+                    button: true,
+                    child: InkWell(
+                      borderRadius: Corners.large,
+                      onTap: onClear,
+                      child: SizedBox(
+                        width: 34,
+                        height: 40,
+                        child: Icon(LucideIcons.x, size: 14, color: text),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -922,6 +997,7 @@ Future<String?> askText(
   String second = '',
   String value = '',
   String hint = '',
+  String? note,
   String action = 'Save',
   bool obscure = false,
   bool allowEmpty = false,
@@ -940,6 +1016,10 @@ Future<String?> askText(
           second: second,
           footer: BlockButton(action, onPressed: ready ? submit : null),
           children: [
+            if (note != null) ...[
+              Text(note, style: context.type.bodySmall),
+              const Gap(12),
+            ],
             TextField(
               controller: controller,
               autofocus: true,

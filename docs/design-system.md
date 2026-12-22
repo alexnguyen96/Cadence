@@ -2704,16 +2704,30 @@ design. There are no gradients, glows, or card shadows.
 first words in `ink`, the last in `faint`, through `TwoTone`. The light half must
 never carry meaning that is missing elsewhere.
 
-**Geometry.** Cards and buttons are square-cornered with a hairline outline.
-`LineCard` adds a 2.5 px `ink` rule at the bottom; segmented tabs and the split
-between calendar and day list use the same rule. Icon tiles keep an 8 px radius.
-Sheets use a 12 px top radius.
+**Geometry.** Content is square, controls are round. Cards are square-cornered
+with a hairline outline, and `LineCard` adds a 2.5 px `ink` rule at the bottom;
+segmented tabs and the split between calendar and day list use the same rule.
+Block buttons, chips and text fields have a 10 px radius (`Corners.large`); icon
+buttons, text buttons and icon tiles 8 px (`Corners.small`). A card without the
+rule is a control and gets 10 px. Sheets use a 12 px top radius.
+
+**Buttons.** They follow Todoist's own. The main button is filled with `ink`; the
+second choice is `BlockButton(quiet: true)`, a grey fill without an outline, which
+gains one under Increase Contrast. Chips (`Pick`) keep a hairline outline. In
+Quick Add an empty chip is grey and named after its property. Once typed or
+picked, it shows the value in `ink` with a colored icon and a cross to clear it;
+do not repeat those values elsewhere in the sheet.
+
+**Press.** While held, a button changes its fill and shrinks to 97% with a slight
+spring back (`PressBox`, or `PressScale` for buttons styled by the theme). This is
+an exception to the color-only press feedback above. With Reduce Motion only the
+fill changes.
 
 **Color.** Priority colors are fixed in every theme. The user can change only the
 accent. Project colors appear on icons, bars and thin edges, not on text.
 Increase Contrast raises `faint` and `line` to `body`.
 
-**Actions.** One filled `BlockButton` per screen or sheet; secondary actions use
+**Actions.** One filled `BlockButton` per screen or sheet; lesser actions use
 `PlusAction` in the accent. Menus are sheets from `showActions`, not popups.
 Sheets open above the tab bar. A swipe only reveals actions, never runs one.
 Destructive changes offer Undo, or ask first when Undo is impossible.

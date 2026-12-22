@@ -170,6 +170,15 @@ class AppStore extends ChangeNotifier {
   /// Verifies the token by syncing before any existing data is replaced.
   Future<void> signIn(TodoistApi api) async {
     final data = await api.sync(syncToken: '*');
+    // Signing in again must not mix two accounts, or send one's waiting
+    // changes to the other.
+    final before = isSignedIn ? user['id'] : null;
+    final now = (data['user'] as Map?)?['id'];
+    if (before != null && now != null && before != now) {
+      throw const TodoistFailure(
+        'This is a different Todoist account. Sign out first to switch.',
+      );
+    }
     attach(api);
     _merge(data);
     lastSync = clock();

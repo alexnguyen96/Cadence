@@ -10,7 +10,6 @@ import '../core/models.dart';
 import '../core/quick_add.dart';
 import '../data/store.dart';
 import '../services/notifier.dart';
-import 'ai_sheet.dart';
 import 'app_scope.dart';
 import 'format.dart';
 import 'kit.dart';
@@ -449,16 +448,7 @@ class _TaskDetailState extends State<TaskDetail> {
                             style: context.type.bodySmall,
                           ),
                         ),
-                      Heading(
-                        'Sub',
-                        'tasks',
-                        count: children.length,
-                        trailing: QuietIcon(
-                          LucideIcons.sparkles,
-                          label: 'Break down with AI',
-                          onPressed: () => showAiSteps(context, t.id),
-                        ),
-                      ),
+                      Heading('Sub', 'tasks', count: children.length),
                     ],
                   ),
                 ),

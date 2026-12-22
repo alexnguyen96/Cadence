@@ -8,11 +8,11 @@ import '../core/models.dart';
 import '../data/storage.dart';
 import '../data/store.dart';
 import '../data/todoist_api.dart';
+import '../data/todoist_auth.dart';
 import '../focus/focus_controller.dart';
 import '../integrations/apple_calendar.dart';
 import '../integrations/calendar_hub.dart';
 import '../integrations/notion.dart';
-import 'ai.dart';
 import 'demo.dart';
 import 'notifier.dart';
 import 'secrets.dart';
@@ -29,8 +29,7 @@ class Services {
       store,
       secrets,
       apple: Notifier.supported ? const AppleCalendar() : null,
-      openAuth: (url, scheme) =>
-          FlutterWebAuth2.authenticate(url: '$url', callbackUrlScheme: scheme),
+      openAuth: _openAuth,
     );
     notion = NotionLink(store, secrets);
     notifier = Notifier(
@@ -58,12 +57,16 @@ class Services {
   Future<void> start() async {
     await store.load();
     if (store.isSignedIn) {
-      final token = await secrets.read(Secret.todoist);
-      if (token == null) {
+      final saved = await secrets.read(Secret.todoist);
+      if (saved == null) {
         // The Keychain entry is gone, for example after restoring a phone.
         store.phase = SyncPhase.unauthorized;
       } else {
-        store.attach(TodoistApi(token));
+        store.attach(
+          TodoistSession.isSaved(saved)
+              ? _apiOf(TodoistSession.restore(saved))
+              : TodoistApi(saved),
+        );
         unawaited(store.sync());
       }
     }
@@ -84,10 +87,42 @@ class Services {
     _bridgeSoon();
   }
 
-  /// Verifies the token against Todoist before anything is stored.
-  Future<void> signIn(String token) async {
-    await store.signIn(TodoistApi(token));
-    await secrets.write(Secret.todoist, token);
+  /// Shows a login page in the system's browser sheet and returns the address
+  /// it ends on.
+  static Future<String> _openAuth(Uri url, String scheme) =>
+      FlutterWebAuth2.authenticate(url: '$url', callbackUrlScheme: scheme);
+
+  TodoistApi _apiOf(TodoistSession session) => TodoistApi.withSession(
+    session..onChanged = (saved) => secrets.write(Secret.todoist, saved),
+  );
+
+  /// Signs in on Todoist's own login page.
+  Future<void> signIn() async {
+    final known = await secrets.read(Secret.todoistClient);
+    final clientId = known ?? await TodoistLogin.register();
+    if (known == null) await secrets.write(Secret.todoistClient, clientId);
+    try {
+      final login = TodoistLogin(clientId);
+      final session = await login.finish(
+        await _openAuth(login.authorizeUrl, TodoistLogin.scheme),
+      );
+      await _enter(_apiOf(session), session.encode);
+    } catch (_) {
+      // Todoist may have dropped an older registration. Its page then only
+      // shows an error, so the next try registers again.
+      if (known != null) await secrets.write(Secret.todoistClient, null);
+      rethrow;
+    }
+  }
+
+  /// The fallback: a personal API token from Todoist's settings.
+  Future<void> signInWithToken(String token) =>
+      _enter(TodoistApi(token), () => token);
+
+  /// Verifies the account with Todoist before anything is stored.
+  Future<void> _enter(TodoistApi api, String Function() secret) async {
+    await store.signIn(api);
+    await secrets.write(Secret.todoist, secret());
     unawaited(store.sync());
   }
 
@@ -164,22 +199,6 @@ class Services {
   void restore(Json backup) {
     store.importLocal(backup);
     focus.reload();
-  }
-
-  // -------------------------------------------------------------------- AI
-
-  String get aiBaseUrl =>
-      store.setting<String>('ai_url') ?? 'https://api.openai.com/v1';
-  String get aiModel => store.setting<String>('ai_model') ?? '';
-
-  /// Null until the user has set it up.
-  Future<AiPlanner?> planner() async {
-    if (aiModel.isEmpty) return null;
-    return AiPlanner(
-      baseUrl: aiBaseUrl,
-      model: aiModel,
-      apiKey: await secrets.read(Secret.ai) ?? '',
-    );
   }
 }
 

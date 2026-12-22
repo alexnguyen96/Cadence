@@ -3,12 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:speech_to_text/speech_to_text.dart';
 
 import '../core/models.dart';
 import '../core/quick_add.dart';
 import '../data/store.dart';
-import 'ai_sheet.dart';
 import 'app_scope.dart';
 import 'format.dart';
 import 'kit.dart';
@@ -27,7 +25,6 @@ Future<void> showQuickAdd(
   int? minutes,
   String? label,
   String text = '',
-  bool listen = false,
 }) => showSheet<void>(
   context,
   (_) => QuickAdd(
@@ -37,8 +34,10 @@ Future<void> showQuickAdd(
     day: day,
     timed: timed,
     minutes: minutes,
-    text: [if (text.isNotEmpty) text, if (label != null) '@$label '].join(' '),
-    listen: listen,
+    text: [
+      if (text.isNotEmpty) text,
+      if (label != null) '${labelToken(label)} ',
+    ].join(' '),
   ),
 );
 
@@ -52,7 +51,6 @@ class QuickAdd extends StatefulWidget {
     this.timed = false,
     this.minutes,
     this.text = '',
-    this.listen = false,
   });
   final String? projectId;
   final String? sectionId;
@@ -61,7 +59,6 @@ class QuickAdd extends StatefulWidget {
   final bool timed;
   final int? minutes;
   final String text;
-  final bool listen;
 
   @override
   State<QuickAdd> createState() => _QuickAddState();
@@ -71,16 +68,18 @@ class _QuickAddState extends State<QuickAdd> {
   late final _text = _HighlightController(text: widget.text);
   final _note = TextEditingController();
   final _focus = FocusNode();
-  final _speech = SpeechToText();
+
+  /// Words the user turned back into plain text.
   final _ignored = <String>{};
+
+  /// Texts that came from a button, so clearing them takes them out again.
+  final _inserted = <String>{};
   late DateTime? _day = widget.day;
   late bool _timed = widget.timed;
   late int? _minutes = widget.minutes;
   late String? _projectId = widget.projectId;
   late String? _sectionId = widget.sectionId;
   bool _showNote = false;
-  bool _listening = false;
-  String _beforeSpeech = '';
   String? _added;
   late QuickAddResult _result;
 
@@ -88,14 +87,10 @@ class _QuickAddState extends State<QuickAdd> {
   void initState() {
     super.initState();
     _text.selection = TextSelection.collapsed(offset: _text.text.length);
-    if (widget.listen) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _toggleSpeech());
-    }
   }
 
   @override
   void dispose() {
-    if (_listening) unawaited(_speech.cancel());
     _text.dispose();
     _note.dispose();
     _focus.dispose();
@@ -132,6 +127,7 @@ class _QuickAddState extends State<QuickAdd> {
       next = '${now.trimRight()}${now.trim().isEmpty ? '' : ' '}$text ';
     }
     _ignored.remove(text);
+    _inserted.add(text);
     setState(() {
       _text.value = TextEditingValue(
         text: next,
@@ -139,6 +135,46 @@ class _QuickAddState extends State<QuickAdd> {
       );
     });
     _focus.requestFocus();
+  }
+
+  /// Takes tokens back. Dates and names typed by hand stay as plain words,
+  /// because they may belong to the title.
+  void _drop(Iterable<QuickToken> tokens) {
+    const words = {
+      TokenKind.date,
+      TokenKind.duration,
+      TokenKind.project,
+      TokenKind.section,
+      TokenKind.assignee,
+    };
+    final cut = <QuickToken>[];
+    for (final t in tokens) {
+      if (t.kind == TokenKind.description) {
+        _ignored.add('//');
+      } else if (words.contains(t.kind) && !_inserted.contains(t.text)) {
+        _ignored.add(t.text);
+      } else {
+        cut.add(t);
+      }
+    }
+    setState(() {
+      if (cut.isEmpty) return;
+      final next = cutTokens(_text.text, cut);
+      _text.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+    });
+  }
+
+  Iterable<QuickToken> _tokens(Set<TokenKind> kinds) =>
+      _result.tokens.where((t) => kinds.contains(t.kind)).toList();
+
+  void _clearDate() {
+    _day = null;
+    _timed = false;
+    _minutes = null;
+    _drop(_tokens(const {TokenKind.date, TokenKind.duration}));
   }
 
   Future<void> _pickDate() async {
@@ -156,15 +192,7 @@ class _QuickAddState extends State<QuickAdd> {
     final token = _result.tokens
         .where((t) => t.kind == TokenKind.date)
         .firstOrNull;
-    if (match == null) {
-      setState(() {
-        _day = null;
-        if (token != null) {
-          _text.text = _text.text.replaceRange(token.start, token.end, '');
-        }
-      });
-      return;
-    }
+    if (match == null) return _clearDate();
     if (match.recurrence == null && token == null) {
       setState(() {
         _day = match.date;
@@ -192,17 +220,15 @@ class _QuickAddState extends State<QuickAdd> {
       projectId: _result.projectId ?? _projectId,
     );
     if (place == null || !mounted) return;
-    final tokens =
-        _result.tokens
-            .where(
-              (t) => t.kind == TokenKind.project || t.kind == TokenKind.section,
-            )
-            .toList()
-          ..sort((a, b) => b.start.compareTo(a.start));
+    final next = cutTokens(
+      _text.text,
+      _tokens(const {TokenKind.project, TokenKind.section}),
+    );
     setState(() {
-      for (final t in tokens) {
-        _text.text = _text.text.replaceRange(t.start, t.end, '');
-      }
+      _text.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
       _projectId = place.projectId;
       _sectionId = place.sectionId;
     });
@@ -224,57 +250,45 @@ class _QuickAddState extends State<QuickAdd> {
       ),
   ]);
 
-  // --------------------------------------------------------------- speech
+  Future<void> _pickPriority() =>
+      pickPriority(context, _result.priority ?? 4, (p) {
+        p == 4
+            ? _drop(_tokens(const {TokenKind.priority}))
+            : _insert(TokenKind.priority, 'p$p');
+      });
 
-  Future<void> _toggleSpeech() async {
-    if (_listening) {
-      await _speech.stop();
-      if (mounted) setState(() => _listening = false);
-      return;
+  Future<void> _pickLabels() async {
+    final before = _result.labels;
+    final after = await pickLabels(context, before);
+    if (after == null || !mounted) return;
+    _drop(
+      _tokens(const {
+        TokenKind.label,
+      }).where((t) => !after.contains(t.text.substring(1).replaceAll('"', ''))),
+    );
+    for (final name in after) {
+      if (!before.contains(name)) _insert(TokenKind.label, labelToken(name));
     }
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final ready = await _speech.initialize(
-        onStatus: (s) {
-          if (mounted && s != 'listening') setState(() => _listening = false);
-        },
-        onError: (_) {
-          if (mounted) setState(() => _listening = false);
-        },
-      );
-      if (!mounted) return;
-      if (!ready) {
-        toastOn(
-          messenger,
-          'Dictation is off. Allow Microphone and Speech Recognition in iOS Settings.',
-        );
-        return;
-      }
-      _beforeSpeech = _text.text.trimRight();
-      setState(() => _listening = true);
-      await _speech.listen(
-        onResult: (r) {
-          if (!mounted) return;
-          final text = _beforeSpeech.isEmpty
-              ? r.recognizedWords
-              : '$_beforeSpeech ${r.recognizedWords}';
-          setState(() {
-            _text.value = TextEditingValue(
-              text: text,
-              selection: TextSelection.collapsed(offset: text.length),
-            );
-          });
-        },
-        listenOptions: SpeechListenOptions(
-          listenMode: ListenMode.dictation,
-          pauseFor: const Duration(seconds: 4),
-          listenFor: const Duration(minutes: 2),
-        ),
-      );
-    } catch (_) {
-      if (mounted) setState(() => _listening = false);
-      toastOn(messenger, 'Dictation is not available on this device');
+  }
+
+  Future<void> _pickDeadline() async {
+    final day = await pickDay(
+      context,
+      title: 'Hard',
+      second: 'deadline',
+      value: _result.deadline,
+    );
+    if (day != null && mounted) {
+      _insert(TokenKind.deadline, '{${isoDate(day)}}');
     }
+  }
+
+  Future<void> _pickEstimate() async {
+    final rounds = await pickEstimate(context, _result.estimate);
+    if (rounds == null || !mounted) return;
+    rounds == 0
+        ? _drop(_tokens(const {TokenKind.estimate}))
+        : _insert(TokenKind.estimate, '${rounds}p');
   }
 
   // --------------------------------------------------------------- saving
@@ -335,6 +349,7 @@ class _QuickAddState extends State<QuickAdd> {
       _text.clear();
       _note.clear();
       _ignored.clear();
+      _inserted.clear();
     });
     _focus.requestFocus();
   }
@@ -373,7 +388,11 @@ class _QuickAddState extends State<QuickAdd> {
       '@' => [
         for (final l in store.labelNames)
           if (fits(l))
-            (text: '@$l', icon: LucideIcons.tag, color: labelColor(store, l)),
+            (
+              text: labelToken(l),
+              icon: LucideIcons.tag,
+              color: labelColor(store, l),
+            ),
       ],
       '/' => [
         for (final s in store.sectionsOf(
@@ -405,6 +424,7 @@ class _QuickAddState extends State<QuickAdd> {
     final head = _text.text.substring(0, cursor);
     final start = head.lastIndexOf(RegExp('[#@/+]'));
     final next = '${head.substring(0, start)}$text ';
+    _inserted.add(text);
     setState(() {
       _text.value = TextEditingValue(
         text: next + _text.text.substring(cursor),
@@ -415,19 +435,149 @@ class _QuickAddState extends State<QuickAdd> {
 
   // --------------------------------------------------------------- build
 
-  static const _icons = {
-    TokenKind.date: LucideIcons.calendar,
+  /// Tokens without a chip of their own.
+  static const _extras = {
     TokenKind.project: LucideIcons.hash,
     TokenKind.section: LucideIcons.cornerDownRight,
-    TokenKind.label: LucideIcons.tag,
-    TokenKind.priority: LucideIcons.flag,
-    TokenKind.deadline: LucideIcons.target,
-    TokenKind.reminder: LucideIcons.bell,
     TokenKind.assignee: LucideIcons.user,
-    TokenKind.estimate: LucideIcons.timer,
     TokenKind.duration: LucideIcons.hourglass,
-    TokenKind.description: LucideIcons.list,
   };
+
+  /// The properties of the new task. Like in Todoist, each chip shows its
+  /// value once it has one, typed or picked.
+  List<Widget> _chips(AppStore store, {required bool several}) {
+    final c = context.ink;
+    // With several lines each has its own words; only the day is shared.
+    final r = several ? const QuickAddResult(content: '') : _result;
+    final due = r.date;
+    // "at 5pm" on its own means 5pm on the day this sheet was opened for.
+    final day = due != null && (due.hasDate || _day == null)
+        ? dateOnly(due.date!)
+        : _day;
+    final time = due?.hasTime == true
+        ? due!.date
+        : due == null && _timed
+        ? _day
+        : null;
+    final minutes = r.durationMinutes ?? (due == null ? _minutes : null);
+    final note = _showNote || _note.text.isNotEmpty || r.description != null;
+
+    Widget chip(
+      String name,
+      IconData icon,
+      VoidCallback onTap, {
+      String? value,
+      Color? color,
+      VoidCallback? onClear,
+    }) => Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Pick(
+        label: value ?? name,
+        icon: icon,
+        iconColor: value == null ? null : color ?? c.ink,
+        muted: value == null,
+        onTap: onTap,
+        onClear: value == null ? null : onClear,
+      ),
+    );
+    VoidCallback clear(TokenKind kind) =>
+        () => _drop(_tokens({kind}));
+
+    return [
+      chip(
+        'Date',
+        due?.recurrence == null ? LucideIcons.calendar : LucideIcons.repeat,
+        _pickDate,
+        value: day == null
+            ? null
+            : [
+                friendlyDay(day, store.today),
+                if (time != null) context.time(time),
+                if (minutes != null) 'for ${duration(minutes)}',
+              ].join(' '),
+        color: day == null || day.isAfter(store.today)
+            ? null
+            : day.isBefore(store.today)
+            ? c.danger
+            : c.accent,
+        onClear: _clearDate,
+      ),
+      chip(
+        'Priority',
+        LucideIcons.flag,
+        _pickPriority,
+        value: switch (r.priority) {
+          null || 4 => null,
+          final p => 'P$p',
+        },
+        color: context.priorityColor(r.priority ?? 4),
+        onClear: clear(TokenKind.priority),
+      ),
+      chip(
+        'Reminder',
+        LucideIcons.bell,
+        _pickReminder,
+        value: switch (r.reminders) {
+          [] => null,
+          [ReminderSpec(minutes: 0)] => 'At the time',
+          [ReminderSpec(:final int minutes)] => '${duration(minutes)} before',
+          [ReminderSpec(:final DateTime at)] =>
+            '${friendlyDay(dateOnly(at), store.today)} ${context.time(at)}',
+          _ => plural(r.reminders.length, 'reminder'),
+        },
+        onClear: clear(TokenKind.reminder),
+      ),
+      chip(
+        'Labels',
+        LucideIcons.tag,
+        _pickLabels,
+        value: switch (r.labels) {
+          [] => null,
+          [final name] => name,
+          _ => plural(r.labels.length, 'label'),
+        },
+        color: r.labels.length == 1 ? labelColor(store, r.labels.single) : null,
+        onClear: clear(TokenKind.label),
+      ),
+      for (final t in r.tokens)
+        if (_extras[t.kind] case final icon?
+            when t.kind != TokenKind.duration || day == null)
+          chip(
+            t.text,
+            icon,
+            () => _drop([t]),
+            value: t.text.trim(),
+            onClear: () => _drop([t]),
+          ),
+      chip(
+        'Deadline',
+        LucideIcons.target,
+        _pickDeadline,
+        value: r.deadline == null
+            ? null
+            : 'Due by ${friendlyDay(r.deadline!, store.today)}',
+        onClear: clear(TokenKind.deadline),
+      ),
+      chip(
+        'Estimate',
+        LucideIcons.timer,
+        _pickEstimate,
+        value: r.estimate == null ? null : plural(r.estimate!, 'round'),
+        onClear: clear(TokenKind.estimate),
+      ),
+      chip(
+        'Description',
+        LucideIcons.list,
+        () => setState(() => _showNote = !_showNote),
+        value: note ? 'Description' : null,
+        onClear: () {
+          _showNote = false;
+          _note.clear();
+          _drop(_tokens(const {TokenKind.description}));
+        },
+      ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -456,7 +606,12 @@ class _QuickAddState extends State<QuickAdd> {
         children: [
           Flexible(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(Screen.side, 12, 8, 0),
+              padding: const EdgeInsets.fromLTRB(
+                Screen.side,
+                12,
+                Screen.side,
+                0,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -477,50 +632,33 @@ class _QuickAddState extends State<QuickAdd> {
                         ),
                       ),
                     ),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _text,
-                          focusNode: _focus,
-                          autofocus: !widget.listen,
-                          maxLines: 6,
-                          minLines: 1,
-                          keyboardType: TextInputType.text,
-                          textInputAction: TextInputAction.send,
-                          textCapitalization: TextCapitalization.sentences,
-                          style: context.type.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: _listening
-                                ? 'Listening…'
-                                : 'Call Mum tomorrow 5pm p1 #Home',
-                            hintStyle: context.type.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w400,
-                              color: c.faint,
-                            ),
-                            filled: false,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(
-                              vertical: 8,
-                            ),
-                          ),
-                          onChanged: (_) => setState(() {}),
-                          onEditingComplete: () {},
-                          onSubmitted: (_) => _save(),
-                        ),
+                  TextField(
+                    controller: _text,
+                    focusNode: _focus,
+                    autofocus: true,
+                    maxLines: 6,
+                    minLines: 1,
+                    keyboardType: TextInputType.text,
+                    textInputAction: TextInputAction.send,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: context.type.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'Call Mum tomorrow 5pm p1 #Home',
+                      hintStyle: context.type.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w400,
+                        color: c.faint,
                       ),
-                      QuietIcon(
-                        _listening ? LucideIcons.square : LucideIcons.mic,
-                        label: _listening ? 'Stop dictation' : 'Dictate',
-                        color: _listening ? c.accent : c.body,
-                        onPressed: _toggleSpeech,
-                      ),
-                    ],
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                    onEditingComplete: () {},
+                    onSubmitted: (_) => _save(),
                   ),
                   if (_showNote)
                     TextField(
@@ -544,37 +682,12 @@ class _QuickAddState extends State<QuickAdd> {
                         style: context.type.bodySmall,
                       ),
                     ),
-                  if (preview != null && lines.length < 2)
+                  if (preview?.recurrence != null && lines.length < 2)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Text(
-                        [
-                          friendlyDay(dateOnly(preview.date!), store.today),
-                          if (preview.hasTime) context.time(preview.date!),
-                          if (preview.recurrence != null)
-                            'repeats ${preview.dueString}',
-                        ].join(', '),
+                        'Repeats ${preview!.dueString}',
                         style: context.type.bodySmall,
-                      ),
-                    ),
-                  if (_result.tokens.isNotEmpty && lines.length < 2)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8, right: 12),
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final t in _result.tokens)
-                            Pick(
-                              label: t.text.trim(),
-                              icon: _icons[t.kind],
-                              iconColor: c.accent,
-                              onTap: () => setState(() => _ignored.add(t.text)),
-                              // Keeps the words but drops their meaning.
-                              onClear: () =>
-                                  setState(() => _ignored.add(t.text)),
-                            ),
-                        ],
                       ),
                     ),
                 ],
@@ -609,99 +722,7 @@ class _QuickAddState extends State<QuickAdd> {
                   horizontal: Screen.side,
                   vertical: 4,
                 ),
-                children: [
-                  for (final (label, icon, run, onClear) in [
-                    (
-                      _day == null || _result.date != null
-                          ? 'Date'
-                          : [
-                              friendlyDay(dateOnly(_day!), store.today),
-                              if (_timed) context.time(_day!),
-                            ].join(' '),
-                      LucideIcons.calendar,
-                      _pickDate,
-                      _day == null || _result.date != null
-                          ? null
-                          : () => setState(() => _day = null),
-                    ),
-                    (
-                      'Priority',
-                      LucideIcons.flag,
-                      () => pickPriority(
-                        context,
-                        _result.priority ?? 4,
-                        (p) => _insert(TokenKind.priority, 'p$p'),
-                      ),
-                      null,
-                    ),
-                    (
-                      'Labels',
-                      LucideIcons.tag,
-                      () async {
-                        final l = await pickLabels(context, _result.labels);
-                        for (final name in l ?? const <String>[]) {
-                          if (!_result.labels.contains(name) && mounted) {
-                            _insert(TokenKind.label, '@$name');
-                          }
-                        }
-                      },
-                      null,
-                    ),
-                    ('Reminder', LucideIcons.bell, _pickReminder, null),
-                    (
-                      'Deadline',
-                      LucideIcons.target,
-                      () async {
-                        final d = await pickDay(
-                          context,
-                          title: 'Hard',
-                          second: 'deadline',
-                          value: _result.deadline,
-                        );
-                        if (d != null && mounted) {
-                          _insert(TokenKind.deadline, '{${isoDate(d)}}');
-                        }
-                      },
-                      null,
-                    ),
-                    (
-                      'Estimate',
-                      LucideIcons.timer,
-                      () async {
-                        final n = await pickEstimate(context, _result.estimate);
-                        if (n != null && n > 0 && mounted) {
-                          _insert(TokenKind.estimate, '${n}p');
-                        }
-                      },
-                      null,
-                    ),
-                    (
-                      'Description',
-                      LucideIcons.list,
-                      () async => setState(() => _showNote = !_showNote),
-                      null,
-                    ),
-                    (
-                      'Split with AI',
-                      LucideIcons.sparkles,
-                      () => showAiPlan(
-                        context,
-                        text: _text.text,
-                        projectId: _projectId,
-                      ),
-                      null,
-                    ),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: Pick(
-                        label: label,
-                        icon: icon,
-                        onTap: run,
-                        onClear: onClear,
-                      ),
-                    ),
-                ],
+                children: _chips(store, several: lines.length > 1),
               ),
             ),
           Divider(color: c.line),
@@ -750,20 +771,19 @@ class _QuickAddState extends State<QuickAdd> {
                   label: lines.length > 1
                       ? 'Add ${lines.length} tasks'
                       : 'Add task',
+                  onTap: ready ? _save : null,
                   excludeSemantics: true,
-                  child: Material(
-                    color: ready ? c.ink : c.faint,
+                  child: PressBox(
+                    fill: ready ? c.ink : c.faint,
+                    pressed: c.onInk.withValues(alpha: .18),
                     shape: const CircleBorder(),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: ready ? _save : null,
-                      child: SizedBox.square(
-                        dimension: 46,
-                        child: Icon(
-                          LucideIcons.arrowUp,
-                          color: c.onInk,
-                          size: 22,
-                        ),
+                    onTap: ready ? _save : null,
+                    child: SizedBox.square(
+                      dimension: 46,
+                      child: Icon(
+                        LucideIcons.arrowUp,
+                        color: c.onInk,
+                        size: 22,
                       ),
                     ),
                   ),

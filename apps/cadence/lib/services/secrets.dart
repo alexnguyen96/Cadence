@@ -1,6 +1,15 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-enum Secret { todoist, googleClient, googleRefresh, notion, ai }
+enum Secret {
+  /// A saved session, or a personal API token the user pasted.
+  todoist,
+
+  /// This installation's registration with Todoist's sign-in.
+  todoistClient,
+  googleClient,
+  googleRefresh,
+  notion,
+}
 
 /// Tokens live in the iOS Keychain, never in the app's data file or backups.
 abstract interface class SecretStore {

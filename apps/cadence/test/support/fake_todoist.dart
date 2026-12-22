@@ -17,6 +17,7 @@ class FakeTodoist {
   }
 
   bool pro;
+  String userId = '1';
   int maxProjects;
   bool offline = false;
 
@@ -93,7 +94,7 @@ class FakeTodoist {
       'sync_status': status,
       'temp_id_mapping': mapping,
       'user': {
-        'id': '1',
+        'id': userId,
         'inbox_project_id': 'inbox',
         'is_premium': pro,
         'token': 'secret',

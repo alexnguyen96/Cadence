@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../data/store.dart';
+import '../data/todoist_api.dart';
 import 'app_scope.dart';
 import 'browse_screen.dart';
 import 'calendar/calendar_view.dart';
@@ -194,23 +196,17 @@ class _ShellState extends State<Shell> {
             Semantics(
               button: true,
               label: 'Add task',
-              hint: 'Hold to dictate',
+              onTap: _add,
               excludeSemantics: true,
-              child: GestureDetector(
-                onLongPress: () => _add(listen: true),
-                child: Material(
-                  color: c.ink,
-                  shape: const CircleBorder(),
-                  elevation: 3,
-                  shadowColor: Colors.black38,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: _add,
-                    child: SizedBox.square(
-                      dimension: 50,
-                      child: Icon(LucideIcons.plus, color: c.onInk, size: 24),
-                    ),
-                  ),
+              child: PressBox(
+                fill: c.ink,
+                pressed: c.onInk.withValues(alpha: .18),
+                shape: const CircleBorder(),
+                elevation: 3,
+                onTap: _add,
+                child: SizedBox.square(
+                  dimension: 50,
+                  child: Icon(LucideIcons.plus, color: c.onInk, size: 24),
                 ),
               ),
             ),
@@ -222,11 +218,10 @@ class _ShellState extends State<Shell> {
     );
   }
 
-  void _add({bool listen = false}) => showQuickAdd(
+  void _add() => showQuickAdd(
     context,
     // On Today a new task is for today unless the text says otherwise.
     day: _tab == 0 ? context.app.store.today : null,
-    listen: listen,
   );
 }
 
@@ -329,28 +324,51 @@ Future<void> showIssues(BuildContext context) => showSheet<void>(context, (
 });
 
 Future<void> signInAgain(BuildContext context) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    await context.app.signIn();
+  } catch (e) {
+    final problem = signInError(e);
+    if (problem != null) {
+      toastOn(
+        messenger,
+        problem,
+        action: 'Use a token',
+        onAction: () {
+          if (context.mounted) unawaited(signInWithToken(context));
+        },
+      );
+    }
+  }
+}
+
+/// The way in when Todoist's login page does not work.
+Future<void> signInWithToken(BuildContext context) async {
   final app = context.app;
   final messenger = ScaffoldMessenger.of(context);
   final token = await askText(
     context,
-    title: 'Sign in',
-    second: 'again',
-    hint: 'Todoist API token',
+    title: 'API',
+    second: 'token',
+    note:
+        'In Todoist, open Settings, Integrations, Developer and copy the '
+        'token. It gives full access to your account.',
+    hint: 'Paste the token',
     action: 'Sign in',
     obscure: true,
   );
   if (token == null) return;
   try {
-    await app.signIn(token);
+    await app.signInWithToken(token);
   } catch (e) {
-    toastOn(messenger, signInError(e));
+    toastOn(messenger, signInError(e)!);
   }
 }
 
-String signInError(Object e) => switch ('$e') {
-  final s when s.contains('nauthorized') =>
-    'Todoist does not accept this token',
-  final s when s.contains('nreachable') => 'Todoist could not be reached',
+/// Null when the user closed the login page.
+String? signInError(Object e) => switch (e) {
+  PlatformException(code: 'CANCELED') => null,
+  TodoistException(:final message) => message,
   _ => 'Sign-in failed: $e',
 };
 

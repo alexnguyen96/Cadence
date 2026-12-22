@@ -115,8 +115,22 @@ const accents = <String, (String, Color, Color)>{
 const _priorityLight = [0, 0xFFCF3F34, 0xFFC76A00, 0xFF2F6BD8, 0xFF9A9AA2];
 const _priorityDark = [0, 0xFFFF7A6B, 0xFFFFA94D, 0xFF7FA9FF, 0xFF7D7D86];
 
+/// Corners of everything that can be pressed or typed in. Cards stay square.
+abstract final class Corners {
+  /// Icon buttons and text buttons.
+  static const small = BorderRadius.all(Radius.circular(8));
+
+  /// Block buttons, chips and text fields.
+  static const large = BorderRadius.all(Radius.circular(10));
+}
+
 abstract final class Motion {
   static const curve = Curves.easeOutCubic;
+
+  /// How far a button shrinks under the finger, and its slightly springy way
+  /// back. Both match Todoist's own buttons.
+  static const pressScale = .97;
+  static const pressCurve = Cubic(.02, 1.505, .745, 1.235);
   static const press = Duration(milliseconds: 120);
   static const state = Duration(milliseconds: 180);
   static const move = Duration(milliseconds: 240);
@@ -126,10 +140,41 @@ abstract final class Motion {
       MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
 }
 
+/// Shrinks its child a little while [down].
+class PressScale extends StatelessWidget {
+  const PressScale({super.key, required this.down, required this.child});
+  final bool down;
+  final Widget child;
+
+  /// For the buttons that take their look from the theme.
+  static Widget builder(
+    BuildContext context,
+    Set<WidgetState> states,
+    Widget? child,
+  ) => PressScale(
+    down: states.contains(WidgetState.pressed),
+    child: child ?? const SizedBox(),
+  );
+
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+    // With Reduce Motion only the fill changes.
+    scale: down && !MediaQuery.disableAnimationsOf(context)
+        ? Motion.pressScale
+        : 1,
+    duration: Motion.of(context, Motion.state),
+    curve: Motion.pressCurve,
+    child: child,
+  );
+}
+
 extension InkContext on BuildContext {
   Palette get ink => Theme.of(this).extension<Palette>()!;
   TextTheme get type => Theme.of(this).textTheme;
   bool get isDark => Theme.of(this).brightness == Brightness.dark;
+
+  /// The resting fill of secondary buttons.
+  Color get quietFill => ink.ink.withValues(alpha: isDark ? .14 : .05);
   Color priorityColor(int priority) =>
       Color((isDark ? _priorityDark : _priorityLight)[priority.clamp(1, 4)]);
 }
@@ -172,10 +217,11 @@ ThemeData cadenceTheme(
     labelSmall: style(11, FontWeight.w500, c.body, 1.25),
   );
 
-  const square = RoundedRectangleBorder();
+  const large = RoundedRectangleBorder(borderRadius: Corners.large);
+  const small = RoundedRectangleBorder(borderRadius: Corners.small);
   OutlineInputBorder outline(Color color, [double width = 1]) =>
       OutlineInputBorder(
-        borderRadius: BorderRadius.zero,
+        borderRadius: Corners.large,
         borderSide: BorderSide(color: color, width: width),
       );
 
@@ -230,7 +276,9 @@ ThemeData cadenceTheme(
     dialogTheme: DialogThemeData(
       backgroundColor: c.surface,
       surfaceTintColor: Colors.transparent,
-      shape: square,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(12)),
+      ),
       titleTextStyle: text.titleLarge,
       contentTextStyle: text.bodyMedium?.copyWith(color: c.body),
     ),
@@ -252,7 +300,7 @@ ThemeData cadenceTheme(
       contentTextStyle: text.bodyMedium?.copyWith(color: c.onInk),
       actionTextColor: dark ? pair.$2 : pair.$3,
       behavior: SnackBarBehavior.floating,
-      shape: square,
+      shape: large,
       elevation: 0,
     ),
     switchTheme: SwitchThemeData(
@@ -269,10 +317,18 @@ ThemeData cadenceTheme(
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: c.accent,
+        overlayColor: c.ink,
         textStyle: text.labelLarge,
-        shape: square,
+        shape: small,
         minimumSize: const Size(44, 44),
+        foregroundBuilder: PressScale.builder,
       ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        shape: small,
+        minimumSize: const Size(44, 44),
+      ).copyWith(foregroundBuilder: PressScale.builder),
     ),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: c.accent,

@@ -11,7 +11,7 @@ Not created by, affiliated with, or supported by Doist.
 - **Tasks:** projects, sub-projects, sections, sub-tasks, labels, filters,
   priorities, deadlines, durations, reminders, comments, files, sharing, list,
   board and calendar layouts, bulk edits, undo and CSV templates.
-- **Quick Add:** Todoist's typed syntax, dictation, and optional AI planning.
+- **Quick Add:** Todoist's typed syntax, understood on the phone.
 - **Calendar:** month, week, three-day, day and list views, with drag to
   reschedule and resize, and a tray of unscheduled tasks.
 - **Focus:** presets, strict sessions, estimates, distractions, sounds, reports,
@@ -33,8 +33,9 @@ Not created by, affiliated with, or supported by Doist.
 | `!30 min before` | Reminder |
 | `3p` | Focus estimate, three rounds |
 
-Tap a highlighted word to keep it as plain text. Several lines become several
-tasks.
+Buttons below the text show what was understood, and set the same things by
+hand. Their cross clears a value; a date or name you typed stays in the title as
+plain text. Several lines become several tasks.
 
 ## Where data is stored
 
@@ -48,7 +49,7 @@ Anything your Todoist plan does not store stays on the phone and is marked
 | Deadlines, durations and timed reminders the plan rejects | iPhone |
 | Projects and filters above the plan limit | iPhone; their tasks go to the Todoist Inbox |
 | Focus sessions, estimates, habits, status, blockers, view options | iPhone |
-| Todoist, Google, Notion and AI keys | iOS Keychain |
+| Todoist, Google and Notion sign-ins | iOS Keychain |
 
 Use **Settings, Export a backup** before deleting the app or signing out.
 
@@ -76,7 +77,13 @@ Capabilities**, and run.
 
 ## Connect services
 
-**Todoist.** Copy the token from [Todoist, Settings, Integrations,
+**Todoist.** Choose **Continue with Todoist**, sign in on Todoist's page and
+allow **Full access**. Read-only access is not enough. Cadence never sees your
+password. To end its access, sign out and remove Cadence under **Settings,
+Integrations** in Todoist.
+
+If that page does not work, choose **Use an API token instead** and paste the
+token from [Todoist, Settings, Integrations,
 Developer](https://app.todoist.com/app/settings/integrations/developer). It gives
 full access to the account, so treat it like a password.
 
@@ -98,9 +105,6 @@ permission to read, insert and update content. Open the database in Notion, add
 the integration under **Connections**, then paste the token into Cadence and
 choose the database.
 
-**AI planning.** Enter the address, model and key of any service with an
-OpenAI-compatible chat API. Text is sent only when you ask for a plan.
-
 Both calendars get a calendar named Cadence for tasks. Your other calendars are
 only read. If the same item changed on both sides, the Todoist version wins.
 
@@ -114,6 +118,11 @@ flutter analyze
 flutter test
 ```
 
+Each installation registers itself with Todoist (OAuth dynamic client
+registration with PKCE), so there is no client ID or secret to configure. Todoist
+returns to `cadence://callback`. Its documentation asks for an HTTPS address, but
+its server accepts this one (checked in December 2026).
+
 The live test creates and deletes tasks in a real account. It is skipped unless
 a file containing a token is given:
 
@@ -124,10 +133,10 @@ TODOIST_TOKEN_FILE=/path/to/token flutter test test/live
 | Folder | Contents |
 |---|---|
 | `lib/core` | Dates, recurrence, Quick Add, filters, models |
-| `lib/data` | Todoist API, offline store and change queue |
+| `lib/data` | Todoist sign-in and API, offline store and change queue |
 | `lib/focus` | Timer, sessions, habits |
 | `lib/integrations` | Apple, Google and Notion sync |
-| `lib/services` | Notifications, sounds, AI, CSV, Keychain |
+| `lib/services` | Notifications, sounds, CSV, Keychain |
 | `lib/ui` | Theme, components, screens |
 
 The [Cadence section](../../docs/design-system.md#cadence) of the design system

@@ -24,6 +24,22 @@ class QuickToken {
 }
 
 /// A reminder typed as "!30 min before" or "!tomorrow 9am".
+/// How a label is written in Quick Add.
+String labelToken(String name) =>
+    RegExp(r'^[^\s@#/+{}"]+$').hasMatch(name) ? '@$name' : '@"$name"';
+
+/// [text] with [tokens] cut out, without leaving double spaces behind.
+String cutTokens(String text, Iterable<QuickToken> tokens) {
+  for (final t in [...tokens]..sort((a, b) => b.start.compareTo(a.start))) {
+    final head = text.substring(0, t.start);
+    final tail = text.substring(t.end);
+    text = head.isEmpty || head.endsWith(' ')
+        ? head + tail.trimLeft()
+        : head + tail;
+  }
+  return text;
+}
+
 class ReminderSpec {
   const ReminderSpec.before(this.minutes) : at = null;
   const ReminderSpec.at(DateTime this.at) : minutes = null;
@@ -87,7 +103,7 @@ class QuickAddParser {
   /// Display name to user id.
   final Map<String, String> people;
 
-  /// [ignored] holds token texts the user tapped to turn back into plain words.
+  /// [ignored] holds token texts the user turned back into plain words.
   /// [projectId] scopes section names when the text does not name a project.
   QuickAddResult parse(
     String input, {

@@ -156,13 +156,6 @@ class SettingsScreen extends StatelessWidget {
           trailing: _arrow(context),
           onTap: () => push(context, const IntegrationsScreen()),
         ),
-        Line(
-          title: 'AI planning',
-          subtitle: app.aiModel.isEmpty ? 'Not set up' : app.aiModel,
-          icon: LucideIcons.sparkles,
-          trailing: _arrow(context),
-          onTap: () => push(context, const AiSetupScreen()),
-        ),
         const Heading('Dates and', 'time'),
         Line(
           title: 'Week starts on',

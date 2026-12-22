@@ -206,7 +206,7 @@ class FocusScreen extends StatelessWidget {
             Expanded(
               child: BlockButton(
                 'Skip break',
-                outlined: true,
+                quiet: true,
                 onPressed: focus.skip,
               ),
             ),
@@ -231,7 +231,7 @@ class FocusScreen extends StatelessWidget {
             Expanded(
               child: BlockButton(
                 'Finish',
-                outlined: true,
+                quiet: true,
                 icon: LucideIcons.square,
                 onPressed: () async {
                   if (strict) {
@@ -481,7 +481,7 @@ class _FinishedState extends State<_Finished>
                     child: BlockButton(
                       'Task done',
                       icon: LucideIcons.check,
-                      outlined: true,
+                      quiet: true,
                       onPressed: () {
                         TaskActions.complete(context, task);
                         focus.select(null);
