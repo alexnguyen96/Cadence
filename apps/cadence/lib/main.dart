@@ -1,16 +1,22 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'data/storage.dart';
 import 'services/services.dart';
-import 'ui/app_scope.dart';
-import 'ui/kit.dart';
+import 'ui/common/app_scope.dart';
+import 'ui/common/kit.dart';
 import 'ui/lock_gate.dart';
 import 'ui/onboarding.dart';
 import 'ui/shell.dart';
-import 'ui/theme.dart';
+import 'ui/common/theme.dart';
+import 'ui/common/paper.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  CadenceBinding.ensureInitialized();
+  // Its own menu would cover the app's.
+  if (kIsWeb) await BrowserContextMenu.disableContextMenu();
+  if (!await claimStorage()) return runApp(const _OtherTab());
   final services = Services(storage: createStorage());
   runApp(CadenceApp(services));
   await services.start();
@@ -48,10 +54,13 @@ class _CadenceAppState extends State<CadenceApp> {
       builder: (context) {
         final store = context.store;
         final accent = store.setting<String>('accent') ?? 'brick';
+        Paper.read(store, widget.services.focus);
         return MaterialApp(
           title: 'Cadence',
           debugShowCheckedModeBanner: false,
+          scrollBehavior: Paper.isOn ? const PaperScroll() : null,
           themeMode: switch (store.setting<String>('theme')) {
+            _ when Paper.isOn => ThemeMode.light,
             'light' => ThemeMode.light,
             'dark' => ThemeMode.dark,
             _ => ThemeMode.system,
@@ -68,9 +77,17 @@ class _CadenceAppState extends State<CadenceApp> {
             accent: accent,
             highContrast: true,
           ),
-          themeAnimationDuration: Motion.state,
-          builder: (context, child) =>
-              LockGate(child: DismissKeyboard(child: child!)),
+          themeAnimationDuration: Paper.isOn ? Duration.zero : Motion.state,
+          builder: (context, child) => Paper.wrap(
+            context,
+            // For pages without an app bar.
+            AnnotatedRegion(
+              value: context.isDark
+                  ? SystemUiOverlayStyle.light
+                  : SystemUiOverlayStyle.dark,
+              child: LockGate(child: DismissKeyboard(child: child!)),
+            ),
+          ),
           home: !store.isLoaded
               ? const Scaffold()
               : store.mode == 'signed_out'
@@ -78,6 +95,29 @@ class _CadenceAppState extends State<CadenceApp> {
               : const Shell(),
         );
       },
+    ),
+  );
+}
+
+/// The app is already open elsewhere in this browser.
+class _OtherTab extends StatelessWidget {
+  const _OtherTab();
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Cadence',
+    debugShowCheckedModeBanner: false,
+    theme: cadenceTheme(Brightness.light),
+    darkTheme: cadenceTheme(Brightness.dark),
+    home: const Scaffold(
+      body: Center(
+        child: EmptyState(
+          first: 'Open in',
+          second: 'another tab',
+          body: 'Close the other tab, then reload this one.',
+          art: 'desk',
+        ),
+      ),
     ),
   );
 }

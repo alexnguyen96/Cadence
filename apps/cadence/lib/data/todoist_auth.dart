@@ -21,7 +21,11 @@ class TodoistLogin {
   final String _state = _random(24);
 
   static const scheme = 'cadence';
-  static const _redirect = '$scheme://callback';
+
+  /// Where Todoist returns to. In a browser that is a page beside the app.
+  static final _redirect = kIsWeb
+      ? '${Uri.base.resolve('auth.html')}'
+      : '$scheme://callback';
 
   /// `user:write` is for the daily and weekly goals.
   static const _scopes = [

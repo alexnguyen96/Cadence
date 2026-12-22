@@ -5,9 +5,9 @@ import 'package:flutter/services.dart';
 
 import '../../core/day_layout.dart';
 import '../../core/models.dart';
-import '../app_scope.dart';
-import '../format.dart';
-import '../theme.dart';
+import '../common/app_scope.dart';
+import '../common/format.dart';
+import '../common/theme.dart';
 import 'calendar_items.dart';
 
 class WeekdayRow extends StatelessWidget {

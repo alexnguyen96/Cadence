@@ -1,0 +1,204 @@
+name: Cadence
+
+# Builds apps/cadence for iPhone, Android, Mac and the web. The iPhone and Mac
+# apps are not signed. See apps/cadence/README.md for installing them and for
+# the optional variable and secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      publish_web:
+        description: Publish the web app on this repository's GitHub Pages
+        type: boolean
+        default: false
+  push:
+    paths:
+      - 'apps/cadence/**'
+      - '.github/workflows/cadence.yml'
+
+concurrency:
+  group: cadence-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Your own Google client of the type iOS. It is an identifier, not a secret.
+  GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+
+defaults:
+  run:
+    shell: bash
+    working-directory: apps/cadence
+
+jobs:
+  test:
+    name: Analyze and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: .fvmrc
+      - run: flutter pub get --enforce-lockfile
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze --no-pub
+      # The live tests need an account and skip themselves without one.
+      - run: flutter test --no-pub
+
+  iphone:
+    name: iPhone
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: .fvmrc
+      - &xcode
+        name: Select the newest installed Xcode 26
+        run: |
+          newest=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$newest" ]; then sudo xcode-select -s "$newest"; fi
+          xcodebuild -version
+      - run: flutter pub get --enforce-lockfile
+      - name: Build
+        run: >-
+          flutter build ios --release --no-codesign --no-pub
+          --dart-define="GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID"
+          2>&1 | tee build.log
+      - &errors
+        name: Show build errors on the run page
+        if: failure()
+        run: |
+          if [ -f build.log ]; then
+            grep -iE 'error[: ]|exception|went wrong' -A3 build.log | sort -u | head -15 | sed 's/^/::error::/'
+            tail -25 build.log | tr '\n' '~' | sed 's/~/%0A/g; s/^/::error title=End of build log::/'
+          fi
+      - name: Package
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa
+          zip -qry Cadence-unsigned.ipa Payload
+          unzip -l Cadence-unsigned.ipa | grep -q 'Payload/Runner.app/Runner$'
+          ls -lh Cadence-unsigned.ipa
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: Cadence-iPhone
+          path: apps/cadence/build/ipa/Cadence-unsigned.ipa
+          if-no-files-found: error
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: .fvmrc
+      - run: flutter pub get --enforce-lockfile
+      - name: Use the signing key, if there is one
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEY" ]; then
+            printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/cadence.jks"
+            echo "ANDROID_KEYSTORE=$RUNNER_TEMP/cadence.jks" >> "$GITHUB_ENV"
+          else
+            echo "::notice::Signed with a throwaway key, so this APK cannot update an installed one. See Android in the README."
+          fi
+      - name: Build
+        run: >-
+          flutter build apk --release --no-pub
+          --target-platform android-arm,android-arm64
+          --dart-define="GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID"
+          2>&1 | tee build.log
+      - *errors
+      - name: Package
+        run: |
+          rm -f "$RUNNER_TEMP/cadence.jks"
+          mv build/app/outputs/flutter-apk/app-release.apk build/Cadence.apk
+          ls -lh build/Cadence.apk
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: Cadence-Android
+          path: apps/cadence/build/Cadence.apk
+          if-no-files-found: error
+
+  mac:
+    name: Mac
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: .fvmrc
+      - *xcode
+      - run: flutter pub get --enforce-lockfile
+      - name: Build
+        run: >-
+          flutter build macos --release --no-pub
+          --dart-define="GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID"
+          2>&1 | tee build.log
+      - *errors
+      - name: Package
+        run: |
+          mkdir build/mac
+          ditto build/macos/Build/Products/Release/cadence.app build/mac/Cadence.app
+          codesign --verify --deep --strict build/mac/Cadence.app
+          lipo -archs build/mac/Cadence.app/Contents/MacOS/cadence
+          ditto -c -k --keepParent build/mac/Cadence.app build/mac/Cadence-Mac.zip
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: Cadence-Mac
+          path: apps/cadence/build/mac/Cadence-Mac.zip
+          if-no-files-found: error
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: .fvmrc
+      - run: flutter pub get --enforce-lockfile
+      - name: Build
+        env:
+          # GitHub Pages serves it below the repository's name.
+          BASE: ${{ inputs.publish_web && format('/{0}/', github.event.repository.name) || '/' }}
+        # Without the switch, browsers would load parts of the app from Google.
+        run: >-
+          flutter build web --release --no-pub --no-web-resources-cdn
+          --base-href "$BASE" 2>&1 | tee build.log
+      - *errors
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: Cadence-web
+          path: apps/cadence/build/web
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: inputs.publish_web
+        with:
+          path: apps/cadence/build/web
+
+  publish:
+    name: Publish the web app
+    if: inputs.publish_web
+    needs: [test, web]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

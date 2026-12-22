@@ -2,13 +2,13 @@
 
     python3 tool/illustrations.py [preview.png]
 
-Writes assets/art/*.svg and the iOS icon set. With an argument it also renders
-a contact sheet, which needs Pillow. The drawings are original to this project.
+Writes assets/art/*.svg and the icons of every platform, which needs Pillow. With
+an argument it also renders a contact sheet. The drawings are original to this project.
 """
 import math, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The app swaps these four for the current theme (see ui/art.dart).
+# The app swaps these four for the current theme (see lib/ui/common/art.dart).
 INK, PAPER, TINT, RED = '#24242A', '#FFFFFF', '#E6E6EA', '#A4473C'
 
 
@@ -220,39 +220,127 @@ def garden():
     return a
 
 
-def mark(size=1024):
-    """The app mark: three rising beats, the last one in the accent colour."""
-    a = Art(size, size)
-    u = size / 1024
-    a.path(f'M0 0L{size} 0L{size} {size}L0 {size}Z', INK, None)
-    def bar(x, top, bottom, colour, w=116):
-        a.path(f'M{x*u} {top*u}L{x*u} {bottom*u}', None, colour, w * u)
-    bar(300, 560, 700, PAPER)
-    bar(512, 430, 700, PAPER)
-    bar(724, 300, 700, '#E2705F')
+def mark(ink=INK, paper=PAPER, red=RED, ground=PAPER, outline=False):
+    """The app icon: a list with one task done and one to go, 1024 px square.
+
+    [paper] is the tick. Without a [ground] the drawing stands on its own. An
+    [outline] works in a single colour.
+    """
+    a = Art(1024, 1024)
+    if ground:
+        a.path('M0 0L1024 0L1024 1024L0 1024Z', ground, None)
+    if outline:
+        a.oval(322, 370, 96, stroke=ink, width=40)
+        a.path('M284 374L312 402L362 346', None, ink, 34)
+    else:
+        a.oval(322, 370, 116, fill=red, stroke=None)
+        a.path('M272 374L309 411L376 336', None, paper, 46)
+    a.line('M556 370L778 370', 66, ink)
+    a.oval(322, 654, 89, stroke=ink, width=54)
+    a.line('M556 654L778 654', 66, ink)
     return a
 
 
 ARTS = {'sitting': person_with_laptop, 'desk': person_at_desk, 'rocket': rocket, 'garden': garden}
 
+
+def render(art, size, scale=1.0):
+    """A square image of an icon, drawn large and made smaller for soft edges."""
+    from PIL import Image, ImageDraw
+    # The first shape is the ground if it covers everything.
+    d, fill, *_ = art.items[0]
+    big = Image.new('RGBA', (2048, 2048), fill if d.startswith('M0 0L') else (0, 0, 0, 0))
+    gap = 1024 * (1 / scale - 1) / 2
+    art.draw(ImageDraw.Draw(big), 2 * scale, gap, gap)
+    return big.resize((size, size), Image.LANCZOS)
+
+
+def rounded(image, inset, radius):
+    """The shape macOS and older Android versions expect from the app itself."""
+    from PIL import Image, ImageDraw
+    n = image.width
+    mask = Image.new('L', (n * 4, n * 4), 0)
+    edge = n * 4 * inset
+    ImageDraw.Draw(mask).rounded_rectangle(
+        [edge, edge, n * 4 - edge, n * 4 - edge], n * 4 * radius, fill=255)
+    out = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+    out.paste(image, (0, 0), mask.resize((n, n), Image.LANCZOS))
+    return out
+
+
+def vector(art, scale):
+    """An Android drawable. Launchers cut the outer third of its canvas off."""
+    out = ['<vector xmlns:android="http://schemas.android.com/apk/res/android"',
+           '    android:width="108dp" android:height="108dp"',
+           '    android:viewportWidth="1024" android:viewportHeight="1024">',
+           f'    <group android:pivotX="512" android:pivotY="512" android:scaleX="{scale}" android:scaleY="{scale}">']
+    for d, fill, stroke, width in art.items:
+        pen = (f' android:strokeColor="{stroke}" android:strokeWidth="{width}"'
+               ' android:strokeLineCap="round" android:strokeLineJoin="round"') if stroke else ''
+        paint = f' android:fillColor="{fill}"' if fill else ''
+        out.append(f'        <path android:pathData="{d}"{paint}{pen} />')
+    return '\n'.join(out + ['    </group>', '</vector>', ''])
+
+
+def icons():
+    def put(path, image):
+        path = f'{ROOT}/{path}'
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        image.save(path, optimize=True)
+
+    def write(path, text):
+        path = f'{ROOT}/{path}'
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w') as f:
+            f.write(text)
+
+    light = mark()
+    # iOS picks one for its light, dark and tinted home screens.
+    ios = 'ios/Runner/Assets.xcassets/AppIcon.appiconset'
+    put(f'{ios}/light.png', render(light, 1024).convert('RGB'))
+    put(f'{ios}/dark.png', render(mark('#F3F3F5', '#161619', '#E48A7E', '#161619'), 1024).convert('RGB'))
+    put(f'{ios}/tinted.png', render(mark('#FFFFFF', '#000000', '#FFFFFF', '#000000'), 1024).convert('RGB'))
+
+    for size in (16, 32, 64, 128, 256, 512, 1024):
+        full = rounded(render(light, 1024, .86), 100 / 1024, 185 / 1024)
+        put(f'macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_{size}.png',
+            full.resize((size, size)))
+
+    # Black and white, so it is sharp on e-ink.
+    plain = mark('#000000', '#FFFFFF', '#000000', None)
+    res = 'android/app/src/main/res'
+    single = mark('#000000', None, None, None, outline=True)
+    write(f'{res}/drawable/ic_launcher_foreground.xml', vector(plain, .78))
+    write(f'{res}/drawable/ic_launcher_monochrome.xml', vector(single, .78))
+    # Android shows only the outline of notification icons.
+    write(f'{res}/drawable/ic_notice.xml', vector(single, 1.45).replace('108dp', '24dp'))
+    write(f'{res}/mipmap-anydpi-v26/ic_launcher.xml',
+          '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+          '    <background android:drawable="@android:color/white" />\n'
+          '    <foreground android:drawable="@drawable/ic_launcher_foreground" />\n'
+          '    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />\n'
+          '</adaptive-icon>\n')
+    white = mark('#000000', '#FFFFFF', '#000000', '#FFFFFF')
+    for name, size in (('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), ('xxxhdpi', 192)):
+        put(f'{res}/mipmap-{name}/ic_launcher.png', rounded(render(white, size * 4), .04, .2).resize((size, size)))
+
+    for size in (192, 512):
+        put(f'web/icons/Icon-{size}.png', rounded(render(light, size), 0, .22))
+        put(f'web/icons/Icon-maskable-{size}.png', render(light, size, .84).convert('RGB'))
+    put('web/favicon.png', render(mark(ground=None), 64, 1.3))
+
+
 if __name__ == '__main__':
     for name, make in ARTS.items():
         with open(f'{ROOT}/assets/art/{name}.svg', 'w') as f:
             f.write(make().svg())
-    from PIL import Image, ImageDraw
-    icons = f'{ROOT}/ios/Runner/Assets.xcassets/AppIcon.appiconset'
-    big = Image.new('RGB', (2048, 2048))
-    mark().draw(ImageDraw.Draw(big), 2)
-    for name in os.listdir(icons):
-        m = re.match(r'Icon-App-([\d.]+)x[\d.]+@(\d)x\.png', name)
-        if m:
-            px = round(float(m[1]) * int(m[2]))
-            big.resize((px, px), Image.LANCZOS).save(f'{icons}/{name}')
+    icons()
     if len(sys.argv) > 1:
+        from PIL import Image, ImageDraw
         sheet = Image.new('RGB', (2 * 320 * 6, 2 * 230 * 6), '#FCFCFC')
         d = ImageDraw.Draw(sheet)
         for i, make in enumerate(ARTS.values()):
             make().draw(d, 6, (i % 2) * 320, (i // 2) * 230)
         sheet = sheet.resize((1280, 920), Image.LANCZOS)
-        sheet.paste(big.resize((120, 120), Image.LANCZOS), (580, 400))
+        sheet.paste(render(mark(), 120), (580, 400))
         sheet.save(sys.argv[1])

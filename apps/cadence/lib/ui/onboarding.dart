@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
-import 'app_scope.dart';
-import 'art.dart';
-import 'format.dart';
-import 'kit.dart';
+import 'common/app_scope.dart';
+import 'common/art.dart';
+import 'common/format.dart';
+import 'common/kit.dart';
 import 'shell.dart' show signInError, signInWithToken;
-import 'theme.dart';
+import 'common/theme.dart';
+import 'common/paper.dart';
 
 class Onboarding extends StatefulWidget {
   const Onboarding({super.key});
@@ -47,6 +48,7 @@ class _OnboardingState extends State<Onboarding> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (Paper.isPossible) const ScreenChoice(),
                   const Art('rocket', height: 200),
                   const Gap(20),
                   TwoTone(

@@ -6,19 +6,22 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../data/store.dart';
 import '../data/todoist_api.dart';
-import 'app_scope.dart';
-import 'browse_screen.dart';
+import 'common/app_scope.dart';
+import 'tasks/browse_screen.dart';
 import 'calendar/calendar_view.dart';
-import 'focus_screen.dart';
-import 'format.dart';
-import 'habits_screen.dart';
-import 'kit.dart';
-import 'quick_add.dart';
-import 'task_actions.dart';
-import 'theme.dart';
-import 'today_screen.dart';
+import 'focus/focus_screen.dart';
+import 'common/format.dart';
+import 'focus/habits_screen.dart';
+import 'common/kit.dart';
+import 'tasks/quick_add.dart';
+import 'tasks/task_actions.dart';
+import 'common/theme.dart';
+import 'tasks/today_screen.dart';
+import 'settings/settings_screen.dart';
+import 'tasks/search_screen.dart';
 
-/// Four tabs around one capture button. Each tab keeps its own history.
+/// Four tabs around one capture button, or beside it where there is room. Each
+/// tab keeps its own history.
 class Shell extends StatefulWidget {
   const Shell({super.key});
   @override
@@ -30,6 +33,9 @@ class _ShellState extends State<Shell> {
   final _keys = List.generate(4, (_) => GlobalKey<NavigatorState>());
   final _visited = {0};
   late final ValueNotifier<String?> _opened;
+
+  /// From this width on, the tabs stand at the side.
+  static const _wide = 720.0;
 
   static const _tabs = [
     ('Today', LucideIcons.calendarCheck),
@@ -43,11 +49,13 @@ class _ShellState extends State<Shell> {
     super.initState();
     _opened = context.app.opened..addListener(_openNotice);
     WidgetsBinding.instance.addPostFrameCallback((_) => _openNotice());
+    HardwareKeyboard.instance.addHandler(_key);
   }
 
   @override
   void dispose() {
     _opened.removeListener(_openNotice);
+    HardwareKeyboard.instance.removeHandler(_key);
     super.dispose();
   }
 
@@ -84,9 +92,49 @@ class _ShellState extends State<Shell> {
     });
   }
 
+  /// Todoist's own keys where they exist: Q adds a task and / searches.
+  bool _key(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        context.app.lock.isLocked ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return false;
+    }
+    final keys = HardwareKeyboard.instance;
+    final command = keys.isMetaPressed || keys.isControlPressed;
+    final focused = FocusManager.instance.primaryFocus?.context;
+    final typing =
+        focused?.widget is EditableText ||
+        focused?.findAncestorWidgetOfExactType<EditableText>() != null;
+    if (typing && !command) return false;
+
+    final VoidCallback? run = switch (event.logicalKey) {
+      LogicalKeyboardKey.keyQ when !command => _add,
+      LogicalKeyboardKey.keyN when command => _add,
+      LogicalKeyboardKey.slash when !command => () => _show(
+        const SearchScreen(),
+      ),
+      LogicalKeyboardKey.keyF when command => () => _show(const SearchScreen()),
+      LogicalKeyboardKey.comma when command => () => _show(
+        const SettingsScreen(),
+      ),
+      LogicalKeyboardKey.digit1 when command => () => _select(0),
+      LogicalKeyboardKey.digit2 when command => () => _select(1),
+      LogicalKeyboardKey.digit3 when command => () => _select(2),
+      LogicalKeyboardKey.digit4 when command => () => _select(3),
+      _ => null,
+    };
+    run?.call();
+    return run != null;
+  }
+
+  void _show(Widget page) => _keys[_tab].currentState?.push(
+    MaterialPageRoute<void>(builder: (_) => page),
+  );
+
   @override
   Widget build(BuildContext context) {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final wide = MediaQuery.sizeOf(context).width >= _wide;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (popped, _) {
@@ -94,46 +142,113 @@ class _ShellState extends State<Shell> {
       },
       child: Scaffold(
         resizeToAvoidBottomInset: false,
-        body: Column(
-          children: [
-            const SyncBanner(),
-            Expanded(
-              // The banner already covers the status bar area.
-              child: Builder(
-                // This context already knows about the tab bar.
-                builder: (context) => MediaQuery.removePadding(
-                  context: context,
-                  removeTop: SyncBanner.isNeeded(context.store),
-                  child: IndexedStack(
-                    index: _tab,
-                    children: [
-                      for (var i = 0; i < 4; i++)
-                        !_visited.contains(i)
-                            ? const SizedBox()
-                            : TickerMode(
-                                enabled: i == _tab,
-                                child: Navigator(
-                                  key: _keys[i],
-                                  onGenerateRoute: (_) =>
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => switch (i) {
-                                          0 => const TodayScreen(),
-                                          1 => const CalendarScreen(),
-                                          2 => const FocusScreen(),
-                                          _ => const BrowseScreen(),
-                                        },
-                                      ),
+        body: _beside(
+          wide ? _rail(context) : null,
+          Column(
+            children: [
+              const SyncBanner(),
+              Expanded(
+                // The banner already covers the status bar area.
+                child: Builder(
+                  // This context already knows about the tab bar.
+                  builder: (context) => MediaQuery.removePadding(
+                    context: context,
+                    removeTop: SyncBanner.isNeeded(context.store),
+                    child: IndexedStack(
+                      index: _tab,
+                      children: [
+                        for (var i = 0; i < 4; i++)
+                          !_visited.contains(i)
+                              ? const SizedBox()
+                              : TickerMode(
+                                  enabled: i == _tab,
+                                  child: Navigator(
+                                    key: _keys[i],
+                                    onGenerateRoute: (_) =>
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => switch (i) {
+                                            0 => const TodayScreen(),
+                                            1 => const CalendarScreen(),
+                                            2 => const FocusScreen(),
+                                            _ => const BrowseScreen(),
+                                          },
+                                        ),
+                                  ),
                                 ),
-                              ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            if (_tab != 2) MiniFocus(onOpen: () => _select(2)),
+              if (_tab != 2) MiniFocus(onOpen: () => _select(2)),
+            ],
+          ),
+        ),
+        bottomNavigationBar: keyboard || wide ? null : _bar(context),
+      ),
+    );
+  }
+
+  /// The same tree with and without [rail], so turning a tablet keeps the
+  /// open pages.
+  static Widget _beside(Widget? rail, Widget body) => Row(
+    children: [
+      SizedBox(width: rail == null ? 0 : 208, child: rail),
+      Expanded(child: body),
+    ],
+  );
+
+  Widget _rail(BuildContext context) {
+    final c = context.ink;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(right: BorderSide(color: c.line)),
+      ),
+      child: SafeArea(
+        right: false,
+        child: ListView(
+          padding: const EdgeInsets.all(12),
+          children: [
+            BlockButton('Add task', icon: LucideIcons.plus, onPressed: _add),
+            const Gap(16),
+            for (final (i, (label, icon)) in _tabs.indexed)
+              Semantics(
+                button: true,
+                selected: i == _tab,
+                child: InkWell(
+                  borderRadius: Corners.small,
+                  onTap: () => _select(i),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 46),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(
+                          color: i == _tab ? c.ink : Colors.transparent,
+                          width: 2.5,
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(icon, size: 20, color: i == _tab ? c.ink : c.body),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: context.type.titleSmall?.copyWith(
+                              color: i == _tab ? c.ink : c.body,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
-        bottomNavigationBar: keyboard ? null : _bar(context),
       ),
     );
   }

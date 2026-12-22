@@ -5,15 +5,15 @@ import '../../core/day_layout.dart';
 import '../../core/models.dart';
 import '../../data/store.dart';
 import '../../integrations/calendar_bridge.dart';
-import '../app_scope.dart';
-import '../art.dart';
-import '../format.dart';
-import '../kit.dart';
-import '../pickers.dart';
-import '../quick_add.dart';
-import '../task_actions.dart';
-import '../task_row.dart';
-import '../theme.dart';
+import '../common/app_scope.dart';
+import '../common/art.dart';
+import '../common/format.dart';
+import '../common/kit.dart';
+import '../common/pickers.dart';
+import '../tasks/quick_add.dart';
+import '../tasks/task_actions.dart';
+import '../tasks/task_row.dart';
+import '../common/theme.dart';
 import 'calendar_items.dart';
 import 'event_sheet.dart';
 import 'month_grid.dart';
@@ -680,7 +680,7 @@ class EventRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
         children: [
-          Container(width: 3, height: 34, color: Color(event.color)),
+          Container(width: 3, height: 34, color: shade(event.color)),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

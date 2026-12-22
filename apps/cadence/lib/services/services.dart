@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
+import '../core/device.dart';
 import '../core/models.dart';
 import '../core/vault.dart';
 import '../data/storage.dart';
@@ -11,7 +12,7 @@ import '../data/store.dart';
 import '../data/todoist_api.dart';
 import '../data/todoist_auth.dart';
 import '../focus/focus_controller.dart';
-import '../integrations/apple_calendar.dart';
+import '../integrations/device_calendar.dart';
 import '../integrations/caldav_link.dart';
 import '../integrations/calendar_hub.dart';
 import '../integrations/event_store.dart';
@@ -36,7 +37,7 @@ class Services {
       store,
       secrets,
       events: events,
-      apple: Notifier.supported ? const AppleCalendar() : null,
+      device: Device.hasCalendars ? const DeviceCalendar() : null,
       openAuth: _openAuth,
     );
     notion = NotionLink(store, secrets, events);

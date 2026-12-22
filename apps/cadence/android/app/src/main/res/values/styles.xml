@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- While the app starts. The app lock needs an AppCompat theme. -->
+    <style name="LaunchTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <!-- Behind the app while it runs. -->
+    <style name="NormalTheme" parent="LaunchTheme" />
+</resources>

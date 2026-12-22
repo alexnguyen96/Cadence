@@ -210,6 +210,10 @@ class FocusController extends ChangeNotifier {
   ActiveFocus? _active;
   int _seenRevision = -1;
 
+  /// Tells listeners about the time left once a minute instead of every second.
+  bool everyMinute = false;
+  int? _seenMinute;
+
   /// Set when a focus interval has just finished, for the celebration.
   FocusSession? justFinished;
 
@@ -294,6 +298,10 @@ class FocusController extends ChangeNotifier {
       if (end.isAfter(now)) break;
       _finish(at: end, completed: true);
     }
+    final left = _active?.remaining(now);
+    final minute = left == null ? null : (left / 60).ceil();
+    if (everyMinute && minute == _seenMinute) return;
+    _seenMinute = minute;
     notifyListeners();
   }
 

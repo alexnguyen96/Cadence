@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import '../core/models.dart';
 import '../data/store.dart';
 import '../services/secrets.dart';
-import 'apple_calendar.dart';
+import 'device_calendar.dart';
 import 'calendar_bridge.dart';
 import 'event_store.dart';
 import 'google_calendar.dart';
@@ -21,7 +21,7 @@ class CalendarHub extends ChangeNotifier {
     this.store,
     this.secrets, {
     required this.events,
-    this.apple,
+    this.device,
     this.openAuth,
     this.client,
   }) {
@@ -33,7 +33,7 @@ class CalendarHub extends ChangeNotifier {
   final EventStore events;
 
   /// Null on platforms without a system calendar.
-  final CalendarBackend? apple;
+  final CalendarBackend? device;
 
   /// Opens a sign-in page and returns the redirect it ends on.
   final Future<String> Function(Uri url, String scheme)? openAuth;
@@ -60,19 +60,19 @@ class CalendarHub extends ChangeNotifier {
   DateTime? lastRun(String id) =>
       DateTime.tryParse(store.setting<String>('calendar_run_$id') ?? '');
 
-  /// The Google account iOS signs in to, when that way was chosen.
+  /// The Google account the phone signs in to, when that way was chosen.
   String? get systemGoogle => store.setting<String>('google_account');
 
   Future<void> start() async {
-    if (apple != null && store.setting<bool>('calendar_apple') == true) {
-      _backends['apple'] = apple!;
+    if (device != null && store.setting<bool>('calendar_apple') == true) {
+      _backends['apple'] = device!;
     }
     final client = await secrets.read(Secret.googleClient);
     final refresh = await secrets.read(Secret.googleRefresh);
     if (client != null && refresh != null) {
       _useGoogle(client, refresh);
-    } else if (systemGoogle case final account? when apple != null) {
-      _backends['google'] = AppleCalendar(id: 'google', account: account);
+    } else if (systemGoogle case final account? when device != null) {
+      _backends['google'] = DeviceCalendar(id: 'google', account: account);
     }
     for (final id in _backends.keys.toList()) {
       await _loadCalendars(id);
@@ -90,8 +90,8 @@ class CalendarHub extends ChangeNotifier {
     _googleTasks = GoogleTasks(session);
   }
 
-  Future<void> connectApple() async {
-    _backends['apple'] = apple!;
+  Future<void> connectDevice() async {
+    _backends['apple'] = device!;
     await _loadCalendars('apple', rethrowErrors: true);
     store.setSetting('calendar_apple', true);
     _showAllByDefault('apple');
@@ -124,9 +124,9 @@ class CalendarHub extends ChangeNotifier {
     await _finishGoogle();
   }
 
-  /// Uses a Google account that is signed in under iOS Settings.
+  /// Uses a Google account that is signed in under the phone's Settings.
   Future<void> connectSystemGoogle(String account) async {
-    _backends['google'] = AppleCalendar(id: 'google', account: account);
+    _backends['google'] = DeviceCalendar(id: 'google', account: account);
     store.setSetting('google_account', account);
     await _finishGoogle();
     // Its calendars must not show up a second time.

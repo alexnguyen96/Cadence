@@ -17,7 +17,9 @@ enum Secret {
   caldav,
 }
 
-/// Tokens live in the iOS Keychain, never in the app's data file or backups.
+/// Tokens live in the system's key storage, never in the app's data file or
+/// backups: the Keychain on Apple devices, the Keystore on Android. Browsers
+/// have none, so there they are only as safe as the browser profile.
 abstract interface class SecretStore {
   Future<String?> read(Secret key);
 
@@ -31,6 +33,8 @@ class KeychainSecrets implements SecretStore {
     iOptions: IOSOptions(
       accessibility: KeychainAccessibility.first_unlock_this_device,
     ),
+    // The newer keychain only opens for apps signed with a paid account.
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
   );
 
   @override

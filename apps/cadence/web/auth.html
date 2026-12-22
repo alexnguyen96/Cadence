@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Signed in</title>
+<p>You are signed in. This window closes by itself.</p>
+<script>
+  // Hands the address Todoist returned to over to the app, on this site only.
+  const message = { 'flutter-web-auth-2': window.location.href };
+  if (window.opener) {
+    window.opener.postMessage(message, window.location.origin);
+  } else {
+    localStorage.setItem('flutter-web-auth-2', window.location.href);
+  }
+  window.close();
+</script>
+</html>

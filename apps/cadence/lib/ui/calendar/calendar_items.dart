@@ -4,10 +4,11 @@ import '../../core/models.dart';
 import '../../data/store.dart';
 import '../../integrations/calendar_bridge.dart';
 import '../../integrations/calendar_hub.dart';
-import '../app_scope.dart';
-import '../format.dart';
-import '../pickers.dart';
-import '../theme.dart';
+import '../common/app_scope.dart';
+import '../common/format.dart';
+import '../common/pickers.dart';
+import '../common/theme.dart';
+import '../common/paper.dart';
 
 /// What the calendar shows on each day, after the project filter.
 class CalendarItems {
@@ -153,7 +154,7 @@ class EventChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _Label(
     text: event.title,
-    color: Color(event.color),
+    color: shade(event.color),
     height: height,
     fontSize: fontSize,
     outlined: true,
@@ -179,19 +180,24 @@ class _Label extends StatelessWidget {
   final bool faded;
   final VoidCallback? onTap;
 
+  /// Half-transparent text is hard to read on e-ink, so it is slanted there.
+  bool get _slanted => faded && Paper.isOn;
+
   @override
   Widget build(BuildContext context) => GestureDetector(
     onTap: onTap,
     child: Opacity(
-      opacity: faded ? .5 : 1,
+      opacity: faded && !_slanted ? .5 : 1,
       child: Container(
         height: height,
         margin: const EdgeInsets.only(bottom: 1.5, left: 1, right: 1),
         padding: const EdgeInsets.only(left: 3),
         alignment: Alignment.centerLeft,
         decoration: BoxDecoration(
-          color: outlined ? null : color.withValues(alpha: .15),
-          border: Border(left: BorderSide(color: color, width: 2)),
+          color: outlined || _slanted ? null : color.withValues(alpha: .15),
+          border: Border(
+            left: BorderSide(color: color, width: _slanted ? 1 : 2),
+          ),
         ),
         child: Text(
           text,
@@ -202,6 +208,7 @@ class _Label extends StatelessWidget {
             fontSize: fontSize,
             height: 1.15,
             color: context.ink.ink,
+            fontStyle: _slanted ? FontStyle.italic : null,
           ),
         ),
       ),
@@ -226,7 +233,7 @@ class DragCard extends StatelessWidget {
     final c = context.ink;
     return Material(
       color: c.surface,
-      elevation: 8,
+      elevation: Paper.isOn ? 0 : 8,
       shadowColor: Colors.black45,
       child: Container(
         width: width,

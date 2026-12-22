@@ -3,10 +3,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/models.dart';
 import '../../integrations/calendar_bridge.dart';
-import '../app_scope.dart';
-import '../format.dart';
-import '../kit.dart';
-import '../theme.dart';
+import '../common/app_scope.dart';
+import '../common/format.dart';
+import '../common/kit.dart';
+import '../common/theme.dart';
 import 'calendar_items.dart' show eventTime;
 
 /// Shows an event, and edits it when it was brought into the app.
@@ -61,7 +61,7 @@ class _Origin extends StatelessWidget {
             title: origin.$1,
             subtitle: origin.$2,
             icon: LucideIcons.calendar,
-            iconColor: Color(event.color),
+            iconColor: shade(event.color),
           ),
       ],
     );

@@ -6,7 +6,7 @@
     "background_color": "#FCFCFC",
     "theme_color": "#FCFCFC",
     "description": "Todoist tasks, Pomodoro focus and a calendar in one app.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

@@ -6,6 +6,9 @@ import 'storage_base.dart';
 
 Storage createStorage() => _FileStorage();
 
+/// The system never runs the app twice.
+Future<bool> claimStorage() async => true;
+
 class _FileStorage implements Storage {
   Future<void> _tail = Future.value();
 

@@ -1,5 +1,5 @@
 name: cadence
-description: "Todoist tasks, Pomodoro focus and a calendar in one iPhone app."
+description: "Todoist tasks, Pomodoro focus and a calendar in one app."
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -38,6 +38,15 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Browsers would load this one from Google otherwise.
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-Bold.ttf
+          weight: 700
   assets:
     - assets/art/
     - assets/sounds/soft_kalimba/

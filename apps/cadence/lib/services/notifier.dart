@@ -5,11 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../core/device.dart';
 import '../data/store.dart';
 import '../focus/focus_controller.dart';
 import 'notice_plan.dart';
 
-/// Keeps iOS's pending notifications in line with tasks, habits and focus.
+/// Keeps the system's pending notifications in line with tasks, habits and focus.
 class Notifier {
   Notifier(this.store, this.focus, {required this.onOpen});
 
@@ -24,19 +25,25 @@ class Notifier {
   bool _ready = false;
   Future<void> _tail = Future.value();
 
-  static bool get supported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  // Permission is asked for in context, not on first launch.
+  static const _apple = DarwinInitializationSettings(
+    requestAlertPermission: false,
+    requestBadgePermission: false,
+    requestSoundPermission: false,
+  );
+
+  AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >();
 
   Future<void> start() async {
-    if (!supported) return;
+    if (!Device.hasNotices) return;
     await _plugin.initialize(
       settings: const InitializationSettings(
-        // Permission is asked for in context, not on first launch.
-        iOS: DarwinInitializationSettings(
-          requestAlertPermission: false,
-          requestBadgePermission: false,
-          requestSoundPermission: false,
-        ),
+        iOS: _apple,
+        macOS: _apple,
+        android: AndroidInitializationSettings('ic_notice'),
       ),
       onDidReceiveNotificationResponse: (r) => onOpen(r.payload ?? ''),
     );
@@ -51,11 +58,19 @@ class Notifier {
 
   Future<bool> requestPermission() async {
     if (!_ready) return false;
-    final granted = await _plugin
-        .resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin
-        >()
-        ?.requestPermissions(alert: true, badge: true, sound: true);
+    final granted = Device.isAndroid
+        ? await _android?.requestNotificationsPermission()
+        : Device.isMac
+        ? await _plugin
+              .resolvePlatformSpecificImplementation<
+                MacOSFlutterLocalNotificationsPlugin
+              >()
+              ?.requestPermissions(alert: true, badge: true, sound: true)
+        : await _plugin
+              .resolvePlatformSpecificImplementation<
+                IOSFlutterLocalNotificationsPlugin
+              >()
+              ?.requestPermissions(alert: true, badge: true, sound: true);
     _last = '';
     _changed();
     return granted ?? false;
@@ -95,8 +110,19 @@ class Notifier {
     if (print == _last) return;
     _last = print;
 
+    // Otherwise Android may ring minutes after a focus round is over.
+    final exact =
+        Device.isAndroid &&
+        await _android?.canScheduleExactNotifications() == true;
     await _plugin.cancelAllPendingNotifications();
     for (final n in plan) {
+      final details = DarwinNotificationDetails(
+        presentBanner: n.inForeground,
+        presentList: n.inForeground,
+        presentSound: n.inForeground,
+        interruptionLevel: InterruptionLevel.active,
+        threadIdentifier: n.payload.split(':').first,
+      );
       await _plugin.zonedSchedule(
         id: n.id,
         title: n.title,
@@ -104,18 +130,26 @@ class Notifier {
         payload: n.payload,
         // Instants, so no time-zone database is needed.
         scheduledDate: tz.TZDateTime.from(n.at, tz.UTC),
-        androidScheduleMode: AndroidScheduleMode.inexact,
+        androidScheduleMode: exact
+            ? AndroidScheduleMode.exactAllowWhileIdle
+            : AndroidScheduleMode.inexactAllowWhileIdle,
         notificationDetails: NotificationDetails(
-          iOS: DarwinNotificationDetails(
-            presentBanner: n.inForeground,
-            presentList: n.inForeground,
-            presentSound: n.inForeground,
-            interruptionLevel: InterruptionLevel.active,
-            threadIdentifier: n.payload.split(':').first,
+          iOS: details,
+          macOS: details,
+          android: AndroidNotificationDetails(
+            n.payload == 'focus' ? 'focus' : 'tasks',
+            n.payload == 'focus' ? 'Focus rounds' : 'Tasks and habits',
+            importance: Importance.high,
+            priority: Priority.high,
+            category: n.payload == 'focus'
+                ? AndroidNotificationCategory.alarm
+                : AndroidNotificationCategory.reminder,
+            styleInformation: BigTextStyleInformation(n.body),
           ),
         ),
       );
     }
+    if (!Device.hasPlaceReminders) return;
     try {
       await _location.invokeMethod<void>('set', places);
     } on MissingPluginException {

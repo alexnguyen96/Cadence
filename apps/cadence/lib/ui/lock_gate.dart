@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../services/app_lock.dart';
-import 'app_scope.dart';
-import 'kit.dart';
-import 'theme.dart';
+import 'common/app_scope.dart';
+import 'common/kit.dart';
+import 'common/theme.dart';
 
 /// Covers the whole app, sheets included, until its owner unlocks it.
 class LockGate extends StatefulWidget {

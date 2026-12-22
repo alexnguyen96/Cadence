@@ -8,14 +8,15 @@ import 'package:flutter/services.dart';
 import '../../core/day_layout.dart';
 import '../../core/models.dart';
 import '../../integrations/calendar_bridge.dart';
-import '../app_scope.dart';
-import '../format.dart';
-import '../kit.dart';
-import '../pickers.dart';
-import '../task_actions.dart';
-import '../theme.dart';
+import '../common/app_scope.dart';
+import '../common/format.dart';
+import '../common/kit.dart';
+import '../common/pickers.dart';
+import '../tasks/task_actions.dart';
+import '../common/theme.dart';
 import 'calendar_items.dart';
 import 'event_sheet.dart';
+import '../common/paper.dart';
 
 /// The vertical position shared by all pages of the grid.
 class TimeScroll {
@@ -588,6 +589,7 @@ class _TaskBlockState extends State<_TaskBlock> {
     final color = projectColor(context.store.project(t.projectId));
     final title = plain(t.title);
     final time = _pull == null ? context.timeText(t) : duration(_pulled);
+    final edge = Paper.isOn ? BorderSide(color: color) : BorderSide.none;
     return Semantics(
       button: true,
       label: '$title, $time',
@@ -607,8 +609,12 @@ class _TaskBlockState extends State<_TaskBlock> {
             border: Border(
               left: BorderSide(
                 color: t.priority == 1 ? context.priorityColor(1) : color,
-                width: 3,
+                width: Paper.isOn ? 5 : 3,
               ),
+              // The pale fill is lost in the fast modes of e-ink.
+              top: edge,
+              right: edge,
+              bottom: edge,
             ),
           ),
           child: Text.rich(
@@ -648,7 +654,7 @@ class _EventBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Color(event.color);
+    final color = shade(event.color);
     return Semantics(
       button: true,
       label: 'Event, ${event.title}, ${eventTime(context, event)}',
@@ -661,7 +667,9 @@ class _EventBlock extends StatelessWidget {
           clipBehavior: Clip.hardEdge,
           decoration: BoxDecoration(
             color: context.ink.surface,
-            border: Border.all(color: color.withValues(alpha: .7)),
+            border: Border.all(
+              color: Paper.isOn ? color : color.withValues(alpha: .7),
+            ),
           ),
           child: Text(
             event.title,
