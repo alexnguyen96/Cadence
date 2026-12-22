@@ -633,6 +633,7 @@ class Line extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.danger = false,
+    this.quiet = false,
     this.indent = 0,
     this.merge = true,
   });
@@ -644,6 +645,9 @@ class Line extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool danger;
+
+  /// For what is only a preview, such as a future repeat.
+  final bool quiet;
   final double indent;
 
   /// False when [trailing] holds several buttons.
@@ -652,6 +656,11 @@ class Line extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ink;
+    final color = danger
+        ? c.danger
+        : quiet
+        ? c.body
+        : c.ink;
     final row = InkWell(
       onTap: onTap,
       child: Container(
@@ -663,12 +672,7 @@ class Line extends StatelessWidget {
         child: Row(
           children: [
             if (leading != null || icon != null) ...[
-              leading ??
-                  Icon(
-                    icon,
-                    size: 19,
-                    color: iconColor ?? (danger ? c.danger : c.ink),
-                  ),
+              leading ?? Icon(icon, size: 19, color: iconColor ?? color),
               const SizedBox(width: 14),
             ],
             Expanded(
@@ -679,7 +683,8 @@ class Line extends StatelessWidget {
                   Text(
                     title,
                     style: context.type.bodyMedium?.copyWith(
-                      color: danger ? c.danger : null,
+                      color: color,
+                      fontStyle: quiet && Paper.isOn ? FontStyle.italic : null,
                     ),
                   ),
                   if (subtitle != null && subtitle!.isNotEmpty)

@@ -45,7 +45,7 @@ class _Colors extends ColorMapper {
           : dark
           ? c.line
           : color,
-    0xFFC9C9CF => c.faint,
+    0xFFC9C9CF => dark || Paper.isOn ? c.faint : const Color(0xFFB4B4BA),
     0xFFA4473C => c.accent,
     _ => color,
   };

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/device.dart';
 import 'paper.dart';
 
 /// Cadence's palette. See docs/design-system.md.
@@ -43,15 +44,16 @@ class Palette extends ThemeExtension<Palette> {
   /// Overdue dates, errors and deletion. Independent of the accent.
   final Color danger;
 
+  /// On white every text colour here has a contrast of at least 4.5 to 1.
   static const light = Palette(
     canvas: Color(0xFFFCFCFC),
     surface: Color(0xFFFFFFFF),
     tint: Color(0xFFF5F5FA),
     ink: Color(0xFF24242A),
     onInk: Color(0xFFFFFFFF),
-    body: Color(0xFF6B6C73),
-    faint: Color(0xFFB4B4BA),
-    line: Color(0xFFE9E9ED),
+    body: Color(0xFF53545B),
+    faint: Color(0xFF6E6F77),
+    line: Color(0xFFDCDCE2),
     accent: Color(0xFFA4473C),
     danger: Color(0xFFC0392B),
   );
@@ -129,7 +131,7 @@ const accents = <String, (String, Color, Color)>{
 };
 
 /// Priority colours keep their meaning in every theme. Index 0 is unused.
-const _priorityLight = [0, 0xFFCF3F34, 0xFFC76A00, 0xFF2F6BD8, 0xFF9A9AA2];
+const _priorityLight = [0, 0xFFCF3F34, 0xFFB25C00, 0xFF2F6BD8, 0xFF74757C];
 const _priorityDark = [0, 0xFFFF7A6B, 0xFFFFA94D, 0xFF7FA9FF, 0xFF7D7D86];
 
 /// Corners of everything that can be pressed or typed in. Cards stay square.
@@ -199,6 +201,10 @@ extension InkContext on BuildContext {
 /// A color the user or a service chose. E-ink shows it as black.
 Color shade(int argb) => Paper.isOn ? Palette.paper.ink : Color(argb);
 
+/// Ships with iOS and macOS. Android and browsers show Roboto.
+const _font = 'Avenir Next';
+const _fallback = ['Roboto', 'sans-serif'];
+
 ThemeData cadenceTheme(
   Brightness brightness, {
   String accent = 'brick',
@@ -213,11 +219,21 @@ ThemeData cadenceTheme(
   final paper = Paper.isOn;
   if (paper) c = Palette.paper;
 
+  // Avenir Next is slim, and dark letters on white look slimmer still. Thin
+  // letters break up on e-ink. Weights below this one go up a step.
+  final firm = paper
+      ? 600
+      : !dark && (Device.isIPhone || Device.isMac)
+      ? 500
+      : 0;
   TextStyle style(double size, FontWeight weight, Color color, double height) =>
       TextStyle(
-        // Thin and small letters break up on e-ink.
+        // The themes below use these styles directly, and a style without a
+        // font would show the one of the system.
+        fontFamily: _font,
+        fontFamilyFallback: _fallback,
         fontSize: paper && size < 16 ? size + 1 : size,
-        fontWeight: paper && weight.value < 600
+        fontWeight: weight.value < firm
             ? FontWeight.values[weight.value ~/ 100]
             : weight,
         color: color,
@@ -252,9 +268,8 @@ ThemeData cadenceTheme(
 
   return ThemeData(
     brightness: brightness,
-    // Ships with iOS and macOS. Android and browsers show Roboto.
-    fontFamily: 'Avenir Next',
-    fontFamilyFallback: const ['Roboto', 'sans-serif'],
+    fontFamily: _font,
+    fontFamilyFallback: _fallback,
     textTheme: text,
     scaffoldBackgroundColor: c.canvas,
     canvasColor: c.surface,

@@ -170,13 +170,10 @@ class _TimeGridState extends State<TimeGrid> {
   Widget _dayHeader(BuildContext context) {
     final day = widget.first;
     final today = widget.items.today;
-    final weekday = weekdayNames[day.weekday - 1];
     final near = daysBetween(today, day).abs() < 2;
     return Semantics(
       header: true,
-      label:
-          '$weekday ${shortDate(day, thisYear: today.year)}'
-          '${near ? ', ${friendlyDay(day, today)}' : ''}',
+      label: '${near ? '${friendlyDay(day, today)}, ' : ''}${fullDay(day)}',
       excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(0, 6, Screen.side, 6),
@@ -194,9 +191,17 @@ class _TimeGridState extends State<TimeGrid> {
               ),
             ),
             const SizedBox(width: 4),
-            Expanded(child: Text(weekday, style: context.type.titleMedium)),
-            if (near)
-              Text(friendlyDay(day, today), style: context.type.bodySmall),
+            if (near) ...[
+              Text(friendlyDay(day, today), style: context.type.bodyMedium),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: Text(
+                fullDay(day),
+                textAlign: TextAlign.right,
+                style: context.type.titleMedium,
+              ),
+            ),
           ],
         ),
       ),
@@ -250,12 +255,13 @@ class _TimeGridState extends State<TimeGrid> {
             SizedBox(
               width: TimeGrid.gutter,
               child: Padding(
-                padding: const EdgeInsets.only(top: 8, left: 4, right: 4),
+                padding: const EdgeInsets.only(top: 7, left: 4, right: 4),
                 child: Text(
                   'all day',
+                  maxLines: 1,
                   textAlign: TextAlign.right,
                   textScaler: TextScaler.noScaling,
-                  style: context.type.labelSmall?.copyWith(fontSize: 10),
+                  style: context.type.labelSmall,
                 ),
               ),
             ),
@@ -362,7 +368,7 @@ class _TimeGridState extends State<TimeGrid> {
                         : '${hour % 12 == 0 ? 12 : hour % 12} ${hour < 12 ? 'am' : 'pm'}',
                     textAlign: TextAlign.right,
                     textScaler: TextScaler.noScaling,
-                    style: context.type.labelSmall?.copyWith(fontSize: 10),
+                    style: context.type.labelSmall,
                   ),
                 ),
               ),
@@ -665,8 +671,8 @@ class _TaskBlockState extends State<_TaskBlock> {
                   TextSpan(
                     text: '\n$time',
                     style: TextStyle(
-                      fontWeight: FontWeight.w400,
-                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
+                      fontSize: 11,
                       color: c.body,
                     ),
                   ),

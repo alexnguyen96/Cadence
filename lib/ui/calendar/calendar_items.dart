@@ -180,36 +180,38 @@ class _Label extends StatelessWidget {
   final bool faded;
   final VoidCallback? onTap;
 
-  /// Half-transparent text is hard to read on e-ink, so it is slanted there.
+  /// A paler text is lost on e-ink, so it is slanted there.
   bool get _slanted => faded && Paper.isOn;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
     onTap: onTap,
-    child: Opacity(
-      opacity: faded && !_slanted ? .5 : 1,
-      child: Container(
-        height: height,
-        margin: const EdgeInsets.only(bottom: 1.5, left: 1, right: 1),
-        padding: const EdgeInsets.only(left: 3),
-        alignment: Alignment.centerLeft,
-        decoration: BoxDecoration(
-          color: outlined || _slanted ? null : color.withValues(alpha: .15),
-          border: Border(
-            left: BorderSide(color: color, width: _slanted ? 1 : 2),
+    child: Container(
+      height: height,
+      margin: const EdgeInsets.only(bottom: 1.5, left: 1, right: 1),
+      padding: const EdgeInsets.only(left: 3),
+      alignment: Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: outlined || _slanted
+            ? null
+            : color.withValues(alpha: faded ? .07 : .15),
+        border: Border(
+          left: BorderSide(
+            color: faded && !_slanted ? color.withValues(alpha: .5) : color,
+            width: _slanted ? 1 : 2,
           ),
         ),
-        child: Text(
-          text,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.clip,
-          style: context.type.labelSmall?.copyWith(
-            fontSize: fontSize,
-            height: 1.15,
-            color: context.ink.ink,
-            fontStyle: _slanted ? FontStyle.italic : null,
-          ),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.clip,
+        style: context.type.labelSmall?.copyWith(
+          fontSize: fontSize,
+          height: 1.15,
+          color: faded && !_slanted ? context.ink.body : context.ink.ink,
+          fontStyle: _slanted ? FontStyle.italic : null,
         ),
       ),
     ),

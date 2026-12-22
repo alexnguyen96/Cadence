@@ -615,15 +615,13 @@ class AgendaDay extends StatelessWidget {
             showProject: projectId == null,
           ),
         for (final t in repeats)
-          Opacity(
-            opacity: .6,
-            child: Line(
-              title: plain(t.title),
-              subtitle: 'Repeats ${t.due!.string}',
-              indent: 12,
-              icon: LucideIcons.repeat,
-              onTap: () => TaskActions.open(context, t.id),
-            ),
+          Line(
+            title: plain(t.title),
+            subtitle: 'Repeats ${t.due!.string}',
+            indent: 12,
+            icon: LucideIcons.repeat,
+            quiet: true,
+            onTap: () => TaskActions.open(context, t.id),
           ),
         if (showEmpty && events.isEmpty && tasks.isEmpty && repeats.isEmpty)
           Padding(

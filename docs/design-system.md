@@ -42,10 +42,18 @@ Outside of e-ink, priority colors are fixed in every theme. The user can change
 only the accent. Project colors appear on icons, bars and thin edges, not on
 text. Increase Contrast raises `faint` and `line` to `body`.
 
+In light mode every text color has a contrast of at least 4.5:1 on each
+background. Make something quieter with `body`, never by making text transparent.
+
 The font is Avenir Next, which ships with iOS and macOS. Android and the web use
 Roboto. Headings are two-tone: the first words in `ink`, the last in `faint`,
 through `TwoTone`. The light half must never carry meaning that is missing
 elsewhere.
+
+Avenir Next is slim, so on Apple devices light and regular text is one weight
+heavier in light mode. Every style used in a component theme names the font
+itself; otherwise iOS shows its own there. Text is at least 11 px, except inside
+the cells of the month.
 
 Content is square, controls are round. Cards are square-cornered with a hairline
 outline, and `LineCard` adds a 2.5 px `ink` rule at the bottom; segmented tabs
@@ -105,9 +113,9 @@ Holding picks up a task, which snaps to 15 minutes. Dropping a task in the
 all-day row removes its time.
 
 Every view names the days it shows. The day view has one line above the hours
-with the date in a circle, filled for today, the weekday, and "Yesterday",
-"Today" or "Tomorrow" where it applies. It belongs to the page, so it moves with
-a swipe.
+with the date in a circle, filled for today, "Yesterday", "Today" or "Tomorrow"
+beside it where that applies, and the full day at the right, such as "Wednesday,
+23 December". It belongs to the page, so it moves with a swipe.
 
 The all-day row is as high as its tasks, at least one, with 3 px above and below
 them. This is an exception to the 44 px minimum for touch targets, because a
