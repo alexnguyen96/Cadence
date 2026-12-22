@@ -1,8 +1,9 @@
 name: Cadence
 
-# Builds Cadence for iPhone, Android, Mac and the web. The iPhone and Mac apps
-# are not signed. See README.md for installing them and for the optional variable
-# and secrets.
+# Builds Cadence for iPhone, Android, Mac and the web, and publishes the iPhone
+# app as a release that FlareStore and similar apps update from. The iPhone and
+# Mac apps are not signed. See README.md for installing them and for the optional
+# variable and secrets.
 on:
   workflow_dispatch:
     inputs:
@@ -25,6 +26,8 @@ permissions:
 env:
   # Your own Google client of the type iOS. It is an identifier, not a secret.
   GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+  # Grows with every run, which is how phones recognize an update.
+  VERSION: 1.0.${{ github.run_number }}
 
 defaults:
   run:
@@ -63,6 +66,7 @@ jobs:
       - name: Build
         run: >-
           flutter build ios --release --no-codesign --no-pub
+          --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
           --dart-define="GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID"
           2>&1 | tee build.log
       - &errors
@@ -116,6 +120,7 @@ jobs:
         run: >-
           flutter build apk --release --no-pub
           --target-platform android-arm,android-arm64
+          --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
           --dart-define="GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID"
           2>&1 | tee build.log
       - *errors
@@ -143,6 +148,7 @@ jobs:
       - name: Build
         run: >-
           flutter build macos --release --no-pub
+          --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
           --dart-define="GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID"
           2>&1 | tee build.log
       - *errors
@@ -175,6 +181,7 @@ jobs:
         # Without the switch, browsers would load parts of the app from Google.
         run: >-
           flutter build web --release --no-pub --no-web-resources-cdn
+          --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
           --base-href "$BASE" 2>&1 | tee build.log
       - *errors
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -186,6 +193,46 @@ jobs:
         if: inputs.publish_web
         with:
           path: build/web
+
+  release:
+    name: Publish the iPhone app
+    if: github.ref_name == github.event.repository.default_branch
+    needs: [test, iphone]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The release notes list the commits since the last release.
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Cadence-iPhone
+          path: release
+      - name: Release
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "::notice::Version $VERSION is already published."
+            exit 0
+          fi
+          mv release/Cadence-unsigned.ipa release/Cadence.ipa
+          last=$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[].tagName')
+          if [ -n "$last" ]; then
+            gh release download "$last" --pattern apps.json --output previous.json
+            git log --no-merges --format='- %s' "$last..HEAD" > notes.txt
+          else
+            git log -1 --format='- %s' > notes.txt
+          fi
+          if [ ! -s notes.txt ]; then echo '- Built again without changes' > notes.txt; fi
+          python3 tool/app_repo.py release/Cadence.ipa --repo "$GITHUB_REPOSITORY" \
+            --tag "v$VERSION" --notes notes.txt --previous previous.json > release/apps.json
+          jq -e --arg v "$VERSION" '.apps[0].versions[0].version == $v' release/apps.json
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --latest \
+            --title "Cadence $VERSION" --notes-file notes.txt \
+            release/Cadence.ipa release/apps.json
 
   publish:
     name: Publish the web app

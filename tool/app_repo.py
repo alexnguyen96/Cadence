@@ -1,0 +1,121 @@
+"""Writes the app repository that FlareStore, AltStore and similar apps read.
+
+    python3 tool/app_repo.py Cadence.ipa --repo owner/name --tag v1.0.8 \\
+        --notes notes.txt [--previous apps.json] > apps.json
+
+The format is described at https://faq.altstore.io/developers/make-a-source.
+The version is read from the IPA, because the stores compare the two.
+"""
+
+import argparse
+import json
+import os
+import plistlib
+import sys
+import zipfile
+from datetime import datetime, timezone
+
+KEPT = 10
+ICON = "ios/Runner/Assets.xcassets/AppIcon.appiconset/light.png"
+ABOUT = (
+    "Todoist tasks, Pomodoro focus and a calendar in one app. Syncs with "
+    "Todoist, Nextcloud and other CalDAV services, Google Calendar, Apple "
+    "Calendar and Notion, with optional encryption."
+)
+
+
+def info_of(ipa):
+    with zipfile.ZipFile(ipa) as archive:
+        name = next(
+            n
+            for n in archive.namelist()
+            if n.count("/") == 2 and n.endswith(".app/Info.plist")
+        )
+        return plistlib.loads(archive.read(name))
+
+
+def versions_before(path):
+    """The builds already published. A first release has none."""
+    if not path or not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as file:
+        return json.load(file)["apps"][0]["versions"]
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("ipa")
+    parser.add_argument("--repo", required=True)
+    parser.add_argument("--tag", required=True)
+    parser.add_argument("--notes", required=True)
+    parser.add_argument("--previous")
+    args = parser.parse_args()
+
+    info = info_of(args.ipa)
+    site = f"https://github.com/{args.repo}"
+    icon = f"https://raw.githubusercontent.com/{args.repo}/{args.tag}/{ICON}"
+    with open(args.notes, encoding="utf-8") as file:
+        notes = file.read().strip()
+    version = {
+        "version": info["CFBundleShortVersionString"],
+        "buildVersion": info["CFBundleVersion"],
+        "date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "localizedDescription": notes,
+        "downloadURL": f"{site}/releases/download/{args.tag}/{os.path.basename(args.ipa)}",
+        "size": os.path.getsize(args.ipa),
+        "minOSVersion": info["MinimumOSVersion"],
+    }
+    older = [
+        v
+        for v in versions_before(args.previous)
+        if v["version"] != version["version"]
+    ]
+    app = {
+        "name": info["CFBundleDisplayName"],
+        "bundleIdentifier": info["CFBundleIdentifier"],
+        "developerName": "Cadence",
+        "subtitle": "Tasks, focus and calendar",
+        "localizedDescription": ABOUT,
+        "iconURL": icon,
+        "tintColor": "#A4473C",
+        "category": "utilities",
+        "screenshots": [],
+        # Newest first, which is how the stores find the latest one.
+        "versions": [version, *older][:KEPT],
+        "appPermissions": {
+            "entitlements": [],
+            "privacy": {
+                key: value
+                for key, value in sorted(info.items())
+                if key.startswith("NS") and key.endswith("UsageDescription")
+            },
+        },
+        # Older readers look for the latest version here.
+        "version": version["version"],
+        "versionDate": version["date"],
+        "versionDescription": notes,
+        "downloadURL": version["downloadURL"],
+        "size": version["size"],
+    }
+    json.dump(
+        {
+            "name": "Cadence",
+            "identifier": f"{info['CFBundleIdentifier']}.repo",
+            "sourceURL": f"{site}/releases/latest/download/apps.json",
+            "subtitle": "Updates for Cadence",
+            "description": ABOUT,
+            "iconURL": icon,
+            "website": site,
+            "tintColor": app["tintColor"],
+            "apps": [app],
+            "news": [],
+        },
+        sys.stdout,
+        ensure_ascii=False,
+        indent=2,
+    )
+    print()
+
+
+if __name__ == "__main__":
+    main()
