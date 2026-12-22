@@ -1,0 +1,105 @@
+{
+ "now": "2026-12-22T23:31:35",
+ "cases": [
+  {
+   "string": "every day",
+   "due": "2026-12-19",
+   "next": "2026-12-23"
+  },
+  {
+   "string": "every day",
+   "due": "2026-12-22",
+   "next": "2026-12-23"
+  },
+  {
+   "string": "every day",
+   "due": "2026-12-23",
+   "next": "2026-12-24"
+  },
+  {
+   "string": "every 3 days",
+   "due": "2026-12-17",
+   "next": "2026-12-25"
+  },
+  {
+   "string": "every! 3 days",
+   "due": "2026-12-17",
+   "next": "2026-12-25"
+  },
+  {
+   "string": "every! 3 days",
+   "due": "2026-12-26",
+   "next": "2026-12-25"
+  },
+  {
+   "string": "every monday",
+   "due": "2026-12-14",
+   "next": "2026-12-28"
+  },
+  {
+   "string": "every day at 9am",
+   "due": "2026-12-20T09:00:00",
+   "next": "2026-12-23T09:00:00"
+  },
+  {
+   "string": "every day at 9am",
+   "due": "2026-12-23T09:00:00",
+   "next": "2026-12-24T09:00:00"
+  },
+  {
+   "string": "every month",
+   "due": "2027-01-31",
+   "next": "2027-02-28"
+  },
+  {
+   "string": "every 31st",
+   "due": "2027-01-31",
+   "next": "2027-02-28"
+  },
+  {
+   "string": "every other friday",
+   "due": "2026-12-25",
+   "next": "2027-01-08"
+  },
+  {
+   "string": "every mon, fri",
+   "due": "2026-12-25",
+   "next": "2026-12-28"
+  },
+  {
+   "string": "every 3rd friday",
+   "due": "2027-01-15",
+   "next": "2027-02-19"
+  },
+  {
+   "string": "every last day",
+   "due": "2026-12-31",
+   "next": "2027-01-31"
+  },
+  {
+   "string": "every weekday",
+   "due": "2026-12-25",
+   "next": "2026-12-28"
+  },
+  {
+   "string": "every 2 weeks",
+   "due": "2026-12-02",
+   "next": "2027-01-05"
+  },
+  {
+   "string": "every year",
+   "due": "2028-02-29",
+   "next": "2029-02-28"
+  },
+  {
+   "string": "every 3 weeks on monday",
+   "due": "2026-12-28",
+   "next": "2027-01-18"
+  },
+  {
+   "string": "every quarter",
+   "due": "2026-11-30",
+   "next": "2027-02-28"
+  }
+ ]
+}

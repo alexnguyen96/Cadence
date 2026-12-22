@@ -1,0 +1,607 @@
+{
+ "now": "2026-12-22T23:30:17",
+ "date_format": 1,
+ "next_week": 1,
+ "cases": [
+  {
+   "phrase": "today",
+   "date": "2026-12-22",
+   "recurring": false,
+   "string": "today"
+  },
+  {
+   "phrase": "tod",
+   "date": "2026-12-22",
+   "recurring": false,
+   "string": "tod"
+  },
+  {
+   "phrase": "tomorrow",
+   "date": "2026-12-23",
+   "recurring": false,
+   "string": "tomorrow"
+  },
+  {
+   "phrase": "tom",
+   "date": "2026-12-23",
+   "recurring": false,
+   "string": "tom"
+  },
+  {
+   "phrase": "tmr",
+   "date": "2026-12-23",
+   "recurring": false,
+   "string": "tmr"
+  },
+  {
+   "phrase": "friday",
+   "date": "2026-12-25",
+   "recurring": false,
+   "string": "friday"
+  },
+  {
+   "phrase": "tue",
+   "date": "2026-12-22",
+   "recurring": false,
+   "string": "tue"
+  },
+  {
+   "phrase": "this friday",
+   "date": "2026-12-25",
+   "recurring": false,
+   "string": "this friday"
+  },
+  {
+   "phrase": "next friday",
+   "date": "2027-01-01",
+   "recurring": false,
+   "string": "next friday"
+  },
+  {
+   "phrase": "next tuesday",
+   "date": "2026-12-29",
+   "recurring": false,
+   "string": "next tuesday"
+  },
+  {
+   "phrase": "next week",
+   "date": "2026-12-28",
+   "recurring": false,
+   "string": "next week"
+  },
+  {
+   "phrase": "next month",
+   "date": "2027-01-22",
+   "recurring": false,
+   "string": "next month"
+  },
+  {
+   "phrase": "next year",
+   "date": "2027-12-22",
+   "recurring": false,
+   "string": "next year"
+  },
+  {
+   "phrase": "this weekend",
+   "date": "2026-12-26",
+   "recurring": false,
+   "string": "this weekend"
+  },
+  {
+   "phrase": "weekend",
+   "date": "2026-12-26",
+   "recurring": false,
+   "string": "weekend"
+  },
+  {
+   "phrase": "next weekend",
+   "date": "2027-01-02",
+   "recurring": false,
+   "string": "next weekend"
+  },
+  {
+   "phrase": "in 3 days",
+   "date": "2026-12-25",
+   "recurring": false,
+   "string": "in 3 days"
+  },
+  {
+   "phrase": "in two weeks",
+   "date": "2027-01-05",
+   "recurring": false,
+   "string": "in two weeks"
+  },
+  {
+   "phrase": "in 2 months",
+   "date": "2027-02-22",
+   "recurring": false,
+   "string": "in 2 months"
+  },
+  {
+   "phrase": "+5 days",
+   "date": "2026-12-27",
+   "recurring": false,
+   "string": "+5 days"
+  },
+  {
+   "phrase": "5 days from now",
+   "date": "2026-12-27",
+   "recurring": false,
+   "string": "5 days from now"
+  },
+  {
+   "phrase": "3 weeks from now",
+   "date": "2027-01-12",
+   "recurring": false,
+   "string": "3 weeks from now"
+  },
+  {
+   "phrase": "later this week",
+   "date": "2026-12-24",
+   "recurring": false,
+   "string": "later this week"
+  },
+  {
+   "phrase": "jan 27",
+   "date": "2027-01-27",
+   "recurring": false,
+   "string": "jan 27"
+  },
+  {
+   "phrase": "27 jan",
+   "date": "2027-01-27",
+   "recurring": false,
+   "string": "27 jan"
+  },
+  {
+   "phrase": "27th jan",
+   "date": "2027-01-27",
+   "recurring": false,
+   "string": "27th jan"
+  },
+  {
+   "phrase": "27 january 2028",
+   "date": "2028-01-27",
+   "recurring": false,
+   "string": "27 january 2028"
+  },
+  {
+   "phrase": "jan 27, 2028",
+   "date": "2028-01-27",
+   "recurring": false,
+   "string": "jan 27, 2028"
+  },
+  {
+   "phrase": "27th",
+   "date": "2026-12-27",
+   "recurring": false,
+   "string": "27th"
+  },
+  {
+   "phrase": "22nd",
+   "date": "2026-12-22",
+   "recurring": false,
+   "string": "22nd"
+  },
+  {
+   "phrase": "1st",
+   "date": "2027-01-01",
+   "recurring": false,
+   "string": "1st"
+  },
+  {
+   "phrase": "27/1",
+   "date": "2027-01-27",
+   "recurring": false,
+   "string": "27/1"
+  },
+  {
+   "phrase": "1/2",
+   "date": "2027-01-02",
+   "recurring": false,
+   "string": "1/2"
+  },
+  {
+   "phrase": "2027-03-04",
+   "date": "2027-03-04",
+   "recurring": false,
+   "string": "2027-03-04"
+  },
+  {
+   "phrase": "mid january",
+   "date": "2027-01-15",
+   "recurring": false,
+   "string": "mid january"
+  },
+  {
+   "phrase": "end of month",
+   "date": "2026-12-31",
+   "recurring": false,
+   "string": "end of month"
+  },
+  {
+   "phrase": "new year eve",
+   "date": "2026-12-31",
+   "recurring": false,
+   "string": "new year eve"
+  },
+  {
+   "phrase": "new year day",
+   "date": "2027-01-01",
+   "recurring": false,
+   "string": "new year day"
+  },
+  {
+   "phrase": "valentine",
+   "date": "2027-02-14",
+   "recurring": false,
+   "string": "valentine"
+  },
+  {
+   "phrase": "halloween",
+   "date": "2027-10-31",
+   "recurring": false,
+   "string": "halloween"
+  },
+  {
+   "phrase": "5 days before jan 27",
+   "date": "2027-01-22",
+   "recurring": false,
+   "string": "5 days before jan 27"
+  },
+  {
+   "phrase": "2 weeks after jan 27",
+   "date": "2027-02-10",
+   "recurring": false,
+   "string": "2 weeks after jan 27"
+  },
+  {
+   "phrase": "tonight",
+   "date": "2026-12-23T22:00:00",
+   "recurring": false,
+   "string": "tonight"
+  },
+  {
+   "phrase": "tomorrow at 9",
+   "date": "2026-12-23T09:00:00",
+   "recurring": false,
+   "string": "tomorrow at 9"
+  },
+  {
+   "phrase": "tomorrow 9am",
+   "date": "2026-12-23T09:00:00",
+   "recurring": false,
+   "string": "tomorrow 9am"
+  },
+  {
+   "phrase": "tomorrow at 21:30",
+   "date": "2026-12-23T21:30:00",
+   "recurring": false,
+   "string": "tomorrow at 21:30"
+  },
+  {
+   "phrase": "tomorrow at noon",
+   "date": "2026-12-23T12:00:00",
+   "recurring": false,
+   "string": "tomorrow at noon"
+  },
+  {
+   "phrase": "tomorrow in the morning",
+   "date": "2026-12-23T09:00:00",
+   "recurring": false,
+   "string": "tomorrow in the morning"
+  },
+  {
+   "phrase": "tomorrow morning",
+   "date": "2026-12-23T09:00:00",
+   "recurring": false,
+   "string": "tomorrow morning"
+  },
+  {
+   "phrase": "tomorrow in the afternoon",
+   "date": "2026-12-23T12:00:00",
+   "recurring": false,
+   "string": "tomorrow in the afternoon"
+  },
+  {
+   "phrase": "tomorrow in the evening",
+   "date": "2026-12-23T19:00:00",
+   "recurring": false,
+   "string": "tomorrow in the evening"
+  },
+  {
+   "phrase": "tomorrow at night",
+   "date": "2026-12-23T22:00:00",
+   "recurring": false,
+   "string": "tomorrow at night"
+  },
+  {
+   "phrase": "9am tomorrow",
+   "date": "2026-12-23T09:00:00",
+   "recurring": false,
+   "string": "9am tomorrow"
+  },
+  {
+   "phrase": "friday at 5pm for 45min",
+   "date": null,
+   "recurring": false,
+   "string": null
+  },
+  {
+   "phrase": "jan 27 3pm-5pm",
+   "date": "2027-01-27T15:00:00",
+   "recurring": false,
+   "string": "jan 27 3pm-5pm"
+  },
+  {
+   "phrase": "every day",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "every day"
+  },
+  {
+   "phrase": "daily",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "daily"
+  },
+  {
+   "phrase": "every other day",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "every other day"
+  },
+  {
+   "phrase": "every 3 days",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "every 3 days"
+  },
+  {
+   "phrase": "every! 3 days",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "every! 3 days"
+  },
+  {
+   "phrase": "after 3 days",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "after 3 days"
+  },
+  {
+   "phrase": "every week",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "every week"
+  },
+  {
+   "phrase": "every month",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "every month"
+  },
+  {
+   "phrase": "monthly",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "monthly"
+  },
+  {
+   "phrase": "every year",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "every year"
+  },
+  {
+   "phrase": "yearly",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "yearly"
+  },
+  {
+   "phrase": "every quarter",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "every quarter"
+  },
+  {
+   "phrase": "every weekday",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "every weekday"
+  },
+  {
+   "phrase": "every workday",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "every workday"
+  },
+  {
+   "phrase": "every weekend",
+   "date": "2026-12-26",
+   "recurring": true,
+   "string": "every weekend"
+  },
+  {
+   "phrase": "every monday",
+   "date": "2026-12-28",
+   "recurring": true,
+   "string": "every monday"
+  },
+  {
+   "phrase": "every mon, fri",
+   "date": "2026-12-25",
+   "recurring": true,
+   "string": "every mon, fri"
+  },
+  {
+   "phrase": "every mon, wed, fri at 8am",
+   "date": "2026-12-23T08:00:00",
+   "recurring": true,
+   "string": "every mon, wed, fri at 8am"
+  },
+  {
+   "phrase": "every other friday",
+   "date": "2027-01-01",
+   "recurring": true,
+   "string": "every other friday"
+  },
+  {
+   "phrase": "every 2 weeks",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "every 2 weeks"
+  },
+  {
+   "phrase": "every 3rd friday",
+   "date": "2027-01-15",
+   "recurring": true,
+   "string": "every 3rd friday"
+  },
+  {
+   "phrase": "every last friday",
+   "date": "2026-12-25",
+   "recurring": true,
+   "string": "every last friday"
+  },
+  {
+   "phrase": "every last day",
+   "date": "2026-12-31",
+   "recurring": true,
+   "string": "every last day"
+  },
+  {
+   "phrase": "every first workday",
+   "date": "2027-01-01",
+   "recurring": true,
+   "string": "every first workday"
+  },
+  {
+   "phrase": "every last workday",
+   "date": "2026-12-31",
+   "recurring": true,
+   "string": "every last workday"
+  },
+  {
+   "phrase": "every 15th",
+   "date": "2027-01-15",
+   "recurring": true,
+   "string": "every 15th"
+  },
+  {
+   "phrase": "every 2, 15, 27",
+   "date": "2026-12-27",
+   "recurring": true,
+   "string": "every 2, 15, 27"
+  },
+  {
+   "phrase": "every jan 27",
+   "date": "2027-01-27",
+   "recurring": true,
+   "string": "every jan 27"
+  },
+  {
+   "phrase": "every 14 jan, 14 apr, 15 jun",
+   "date": "2027-01-14",
+   "recurring": true,
+   "string": "every 14 jan, 14 apr, 15 jun"
+  },
+  {
+   "phrase": "every morning",
+   "date": "2026-12-23T09:00:00",
+   "recurring": true,
+   "string": "every morning"
+  },
+  {
+   "phrase": "every evening at 8pm",
+   "date": "2026-12-23T20:00:00",
+   "recurring": true,
+   "string": "every evening at 8pm"
+  },
+  {
+   "phrase": "every night",
+   "date": "2026-12-23T22:00:00",
+   "recurring": true,
+   "string": "every night"
+  },
+  {
+   "phrase": "every 12 hours",
+   "date": "2026-12-22T23:30:31",
+   "recurring": true,
+   "string": "every 12 hours"
+  },
+  {
+   "phrase": "every day at 9am",
+   "date": "2026-12-23T09:00:00",
+   "recurring": true,
+   "string": "every day at 9am"
+  },
+  {
+   "phrase": "every day starting jan 4",
+   "date": "2027-01-04",
+   "recurring": true,
+   "string": "every day"
+  },
+  {
+   "phrase": "every 3 days starting jan 4 at 10am",
+   "date": "2026-12-25T10:00:00",
+   "recurring": true,
+   "string": "every 3 days @ 10:00"
+  },
+  {
+   "phrase": "every monday until 1 mar",
+   "date": "2026-12-28",
+   "recurring": true,
+   "string": "every monday ending 2027-03-01"
+  },
+  {
+   "phrase": "every day for 3 weeks",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "every day ending 2027-01-12"
+  },
+  {
+   "phrase": "ev tuesday",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "ev tuesday"
+  },
+  {
+   "phrase": "every 1st wed jan, 3rd thu jul",
+   "date": "2027-01-06",
+   "recurring": true,
+   "string": "every 1st wed jan, 3rd thu jul"
+  },
+  {
+   "phrase": "every new year eve",
+   "date": "2026-12-31",
+   "recurring": true,
+   "string": "every new year eve"
+  },
+  {
+   "phrase": "every 2nd week",
+   "date": "2026-12-22",
+   "recurring": true,
+   "string": "every 2nd week"
+  },
+  {
+   "phrase": "every 3 weeks on monday",
+   "date": "2026-12-28",
+   "recurring": true,
+   "string": "every 3 weeks on monday"
+  },
+  {
+   "phrase": "every day at 9am ending jan 30",
+   "date": "2026-12-23T09:00:00",
+   "recurring": true,
+   "string": "every day at 9am ending 2027-01-30"
+  },
+  {
+   "phrase": "every monday at 6:30pm",
+   "date": "2026-12-28T18:30:00",
+   "recurring": true,
+   "string": "every monday at 6:30pm"
+  }
+ ]
+}

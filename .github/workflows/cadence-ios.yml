@@ -1,0 +1,76 @@
+name: Cadence iOS
+
+# Builds an unsigned IPA of apps/cadence. Sign it with your own Apple ID when
+# installing it, for example with Sideloadly or AltStore. No secrets are used.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'apps/cadence/**'
+      - '.github/workflows/cadence-ios.yml'
+
+concurrency:
+  group: cadence-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Analyze and test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/cadence
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: .fvmrc
+      - run: flutter pub get --enforce-lockfile
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze --no-pub
+      # The live test needs a Todoist token and skips itself without one.
+      - run: flutter test --no-pub
+
+  ipa:
+    name: Build unsigned IPA
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: apps/cadence
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: .fvmrc
+      - name: Select the newest installed Xcode 26
+        run: |
+          newest=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$newest" ]; then sudo xcode-select -s "$newest"; fi
+          xcodebuild -version
+      - run: flutter pub get --enforce-lockfile
+      - name: Build for iPhone
+        shell: bash
+        run: flutter build ios --release --no-codesign --no-pub 2>&1 | tee build.log
+      - name: Show compile errors on the run page
+        if: failure()
+        run: |
+          if [ -f build.log ]; then
+            grep -iE 'error[: ]|exception' build.log | sort -u | head -15 | sed 's/^/::error::/'
+            tail -25 build.log | tr '\n' '~' | sed 's/~/%0A/g; s/^/::error title=End of build log::/'
+          fi
+      - name: Package the app
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa
+          zip -qry Cadence-unsigned.ipa Payload
+          unzip -l Cadence-unsigned.ipa | grep -q 'Payload/Runner.app/Runner$'
+          ls -lh Cadence-unsigned.ipa
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: Cadence-unsigned-ipa
+          path: apps/cadence/build/ipa/Cadence-unsigned.ipa
+          if-no-files-found: error

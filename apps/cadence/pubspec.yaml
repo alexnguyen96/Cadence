@@ -1,0 +1,43 @@
+name: cadence
+description: "Todoist tasks, Pomodoro focus and a calendar in one iPhone app."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  audioplayers: ^6.8.1
+  crypto: ^3.0.8
+  eventide: ^3.0.0
+  file_picker: ^13.6.3
+  flutter:
+    sdk: flutter
+  flutter_local_notifications: ^23.2.0
+  flutter_secure_storage: ^11.2.0
+  flutter_svg: ^2.3.0
+  flutter_web_auth_2: ^6.1.0
+  http: ^1.7.0
+  intl: ^0.20.3
+  lucide_icons_flutter: ^3.1.19
+  path_provider: ^2.1.7
+  share_plus: ^13.3.1
+  speech_to_text: ^7.5.0
+  timezone: ^0.11.2
+  url_launcher: ^6.3.3
+  wakelock_plus: ^1.8.2
+  web: ^1.1.2
+
+dev_dependencies:
+  test: any
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/art/
+    - assets/sounds/soft_kalimba/
+    - assets/sounds/neon_pulse/
+    - assets/sounds/orbit_bloom/

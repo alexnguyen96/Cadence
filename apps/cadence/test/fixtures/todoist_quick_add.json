@@ -1,0 +1,131 @@
+{
+ "now": "2026-12-22T23:33:31",
+ "cases": [
+  {
+   "text": "Pay rent tomorrow at 5pm",
+   "content": "Pay rent",
+   "description": "",
+   "priority": 1,
+   "due": "2026-12-23T06:00:00Z",
+   "string": "Dec 23 17:00",
+   "recurring": false
+  },
+  {
+   "text": "Lunch with Ana on friday 1pm p1",
+   "content": "Lunch with Ana",
+   "description": "",
+   "priority": 4,
+   "due": "2026-12-25T02:00:00Z",
+   "string": "Dec 25 13:00",
+   "recurring": false
+  },
+  {
+   "text": "Call mom every sunday at 6pm",
+   "content": "Call mom",
+   "description": "",
+   "priority": 1,
+   "due": "2026-12-27T07:00:00Z",
+   "string": "every sunday at 6pm",
+   "recurring": true
+  },
+  {
+   "text": "Read chapter 5 in 3 days",
+   "content": "Read chapter 5",
+   "description": "",
+   "priority": 1,
+   "due": "2026-12-25",
+   "string": "Dec 25",
+   "recurring": false
+  },
+  {
+   "text": "Gym every mon, wed at 7am for 45min",
+   "content": "Gym for 45min",
+   "description": "",
+   "priority": 1,
+   "due": "2026-12-22T20:00:00Z",
+   "string": "every mon, wed at 7am",
+   "recurring": true
+  },
+  {
+   "text": "Submit monday report tomorrow",
+   "content": "Submit monday report",
+   "description": "",
+   "priority": 1,
+   "due": "2026-12-23",
+   "string": "Dec 23",
+   "recurring": false
+  },
+  {
+   "text": "Meeting jan 27 3pm-5pm p2",
+   "content": "Meeting",
+   "description": "",
+   "priority": 3,
+   "due": "2027-01-27T04:00:00Z",
+   "string": "Jan 27 2027 15:00",
+   "recurring": false
+  },
+  {
+   "text": "Buy milk // oat one",
+   "content": "Buy milk",
+   "description": "oat one",
+   "priority": 1,
+   "due": null,
+   "string": null,
+   "recurring": false
+  },
+  {
+   "text": "Review the may budget",
+   "content": "Review the budget",
+   "description": "",
+   "priority": 1,
+   "due": "2027-05-01",
+   "string": "May 1 2027",
+   "recurring": false
+  },
+  {
+   "text": "Water plants every! 3 days",
+   "content": "Water plants",
+   "description": "",
+   "priority": 1,
+   "due": "2026-12-22",
+   "string": "every! 3 days",
+   "recurring": true
+  },
+  {
+   "text": "Fix version 1.2 bug p3 today",
+   "content": "Fix version 1.2 bug",
+   "description": "",
+   "priority": 2,
+   "due": "2026-12-22",
+   "string": "Dec 22",
+   "recurring": false
+  },
+  {
+   "text": "Plan at 9 tomorrow",
+   "content": "Plan",
+   "description": "",
+   "priority": 1,
+   "due": "2026-12-22T22:00:00Z",
+   "string": "Dec 23 09:00",
+   "recurring": false
+  },
+  {
+   "text": "Email Bob by friday",
+   "content": "Email Bob",
+   "description": "",
+   "priority": 1,
+   "due": "2026-12-25",
+   "string": "Dec 25",
+   "recurring": false
+  },
+  {
+   "text": "Send 5 invites next week",
+   "content": "Send 5 invites",
+   "description": "",
+   "priority": 1,
+   "due": "2026-12-28",
+   "string": "Dec 28",
+   "recurring": false
+  }
+ ]
+}

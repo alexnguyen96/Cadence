@@ -1,0 +1,659 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+
+import '../core/date_parser.dart';
+import '../core/filter_query.dart';
+import '../core/models.dart';
+import '../core/order_key.dart';
+import '../core/quick_add.dart';
+import 'storage_base.dart';
+import 'todoist_api.dart';
+
+part 'store_commands.dart';
+part 'store_queries.dart';
+
+enum SyncPhase { idle, syncing, offline, unauthorized }
+
+/// A change Todoist refused, kept so nothing the user typed disappears.
+class SyncIssue {
+  const SyncIssue(this.message, this.detail, this.at);
+  final String message;
+  final String detail;
+  final DateTime at;
+
+  Json toJson() => {
+    'message': message,
+    'detail': detail,
+    'at': at.toIso8601String(),
+  };
+  static SyncIssue fromJson(Json j) => SyncIssue(
+    j['message'] as String,
+    j['detail'] as String,
+    DateTime.parse(j['at'] as String),
+  );
+}
+
+String newUuid() {
+  final random = Random.secure();
+  final b = List.generate(16, (_) => random.nextInt(256));
+  b[6] = b[6] & 0x0f | 0x40;
+  b[8] = b[8] & 0x3f | 0x80;
+  final h = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+  return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-'
+      '${h.substring(16, 20)}-${h.substring(20)}';
+}
+
+/// The app's single source of truth.
+///
+/// * Every edit applies to the local copy immediately and joins a persistent
+///   command queue, so the app works offline.
+/// * After each server merge the commands still waiting are applied again, so
+///   incoming data never undoes an edit that has not been sent.
+/// * What the Todoist plan does not accept goes to [_overlay], a local layer
+///   that is merged on read.
+class AppStore extends ChangeNotifier {
+  AppStore({
+    required this.storage,
+    DateTime Function()? clock,
+    this.autoSync = true,
+    this.saveDelay = const Duration(milliseconds: 300),
+  }) : clock = clock ?? DateTime.now;
+
+  final Storage storage;
+  final DateTime Function() clock;
+  final bool autoSync;
+  final Duration saveDelay;
+
+  /// How long a completion or deletion waits so it can be undone cleanly.
+  static const undoWindow = Duration(seconds: 6);
+
+  static const _entityTypes = [
+    'items',
+    'projects',
+    'sections',
+    'labels',
+    'filters',
+    'notes',
+    'project_notes',
+    'reminders',
+  ];
+
+  TodoistApi? _api;
+  TodoistApi? get api => _api;
+  Json _state = _blank();
+  bool _loaded = false;
+  bool get isLoaded => _loaded;
+  SyncPhase phase = SyncPhase.idle;
+  DateTime? lastSync;
+
+  Timer? _saveTimer;
+  Timer? _syncTimer;
+  Future<void>? _running;
+  bool _again = false;
+  int _backoff = 0;
+  final _inFlight = <String>{};
+
+  /// Called when a temporary id becomes a real one, for other id holders.
+  final remapListeners = <void Function(String from, String to)>[];
+
+  static Json _blank() => {
+    'version': 1,
+    'mode': 'signed_out',
+    'sync_token': '*',
+    for (final type in _entityTypes) type: <String, dynamic>{},
+    'overlay': <String, dynamic>{},
+    'day_keys': <String, dynamic>{},
+    'completed': <String, dynamic>{},
+    'queue': <dynamic>[],
+    'issues': <dynamic>[],
+    'aliases': <String, dynamic>{},
+    'user': <String, dynamic>{},
+    'limits': <String, dynamic>{},
+    'stats': <String, dynamic>{},
+    'collaborators': <String, dynamic>{},
+    'settings': <String, dynamic>{},
+    'modules': <String, dynamic>{},
+  };
+
+  String get mode => _state['mode'] as String;
+  bool get isSignedIn => mode == 'todoist';
+  bool get isDemo => mode == 'demo';
+
+  Json _map(String key) => _state[key] as Json;
+  Json get _overlay => _map('overlay');
+  List<Json> get _queue => (_state['queue'] as List).cast<Json>();
+  int get pendingCount => _queue.length;
+  List<SyncIssue> get issues => [
+    for (final j in _state['issues'] as List)
+      SyncIssue.fromJson((j as Map).cast()),
+  ];
+
+  void clearIssues() {
+    _state['issues'] = <dynamic>[];
+    _changed();
+  }
+
+  // ------------------------------------------------------------- lifecycle
+
+  Future<void> load() async {
+    final text = await storage.read('state');
+    if (text != null) {
+      try {
+        final decoded = (jsonDecode(text) as Map).cast<String, dynamic>();
+        _state = {..._blank(), ...decoded};
+      } on FormatException {
+        // Keep the unreadable file for recovery and start again from Todoist.
+        await storage.write('state-damaged', text);
+      }
+    }
+    _loaded = true;
+    _invalidate();
+    notifyListeners();
+  }
+
+  /// Uses [token] from now on. [mode] data from the demo is discarded.
+  void attach(TodoistApi api) {
+    _api?.close();
+    _api = api;
+    if (mode != 'todoist') {
+      _state = _blank()
+        ..['settings'] = _state['settings']
+        ..['mode'] = 'todoist';
+      _changed();
+    }
+    phase = SyncPhase.idle;
+  }
+
+  /// Verifies the token by syncing before any existing data is replaced.
+  Future<void> signIn(TodoistApi api) async {
+    final data = await api.sync(syncToken: '*');
+    attach(api);
+    _merge(data);
+    lastSync = clock();
+    _changed();
+    await saveNow();
+  }
+
+  Future<void> signOut() async {
+    _syncTimer?.cancel();
+    _api?.close();
+    _api = null;
+    _state = _blank()..['settings'] = _state['settings'];
+    phase = SyncPhase.idle;
+    _changed();
+    await saveNow();
+  }
+
+  void startDemo(Json seed) {
+    // Through JSON, so nested maps have the same loose types as loaded state.
+    final data = (jsonDecode(jsonEncode(seed)) as Map).cast<String, dynamic>();
+    _state = {..._blank(), ...data, 'mode': 'demo'};
+    _changed();
+  }
+
+  /// Everything that lives only on this device, for a manual backup.
+  Json exportLocal() => {
+    'version': 1,
+    'exported_at': clock().toIso8601String(),
+    'overlay': _overlay,
+    'modules': _state['modules'],
+    'settings': _state['settings'],
+    for (final type in _entityTypes)
+      type: {
+        for (final e in _map(type).entries)
+          if (isLocalId(e.key)) e.key: e.value,
+      },
+  };
+
+  void importLocal(Json backup) {
+    if (backup['version'] != 1) {
+      throw const FormatException('This is not a Cadence backup');
+    }
+    for (final type in [..._entityTypes, 'overlay', 'modules', 'settings']) {
+      final incoming = backup[type];
+      if (incoming is Map) _map(type).addAll(incoming.cast());
+    }
+    _changed();
+  }
+
+  void _changed() {
+    _invalidate();
+    notifyListeners();
+    _saveTimer?.cancel();
+    if (saveDelay == Duration.zero) return;
+    _saveTimer = Timer(saveDelay, () => unawaited(saveNow()));
+  }
+
+  Future<void> saveNow() {
+    _saveTimer?.cancel();
+    return storage.write('state', jsonEncode(_state));
+  }
+
+  @override
+  void dispose() {
+    _saveTimer?.cancel();
+    _syncTimer?.cancel();
+    _api?.close();
+    super.dispose();
+  }
+
+  // ------------------------------------------------- settings and modules
+
+  T? setting<T>(String key) => _map('settings')[key] as T?;
+  void setSetting(String key, Object? value) {
+    _map('settings')[key] = value;
+    _changed();
+  }
+
+  /// Storage for features Todoist has no equivalent for (focus, habits, ...).
+  Json module(String name) =>
+      ((_map('modules')[name] ??= <String, dynamic>{}) as Map).cast();
+  void saveModule(String name, Json value) {
+    _map('modules')[name] = value;
+    _changed();
+  }
+
+  // ------------------------------------------------------------------ plan
+
+  Json get user => _map('user');
+  Json get limits => _map('limits');
+  Json get stats => _map('stats');
+
+  /// Whether Todoist stores this feature for the current plan. The demo has no
+  /// server, so everything is accepted.
+  bool can(String feature) => isDemo || limits[feature] == true;
+  String get planName => isDemo
+      ? 'Sample data'
+      : user['is_premium'] == true
+      ? 'Todoist Pro'
+      : 'Todoist Free';
+
+  String get inboxId =>
+      user['inbox_project_id'] as String? ??
+      projects.where((p) => p.isInbox).firstOrNull?.id ??
+      'inbox';
+
+  // ------------------------------------------------------------------ sync
+
+  void _schedule([Duration delay = const Duration(milliseconds: 700)]) {
+    if (!autoSync || !isSignedIn || _api == null) return;
+    _syncTimer?.cancel();
+    _syncTimer = Timer(delay, () => unawaited(sync()));
+  }
+
+  /// Sends waiting commands and pulls changes. Concurrent calls share a run.
+  Future<void> sync({bool full = false}) {
+    if (_api == null || !isSignedIn) return Future.value();
+    if (full) _state['sync_token'] = '*';
+    if (_running != null) {
+      _again = true;
+      return _running!;
+    }
+    return _running = _syncLoop().whenComplete(() => _running = null);
+  }
+
+  Future<void> _syncLoop() async {
+    phase = SyncPhase.syncing;
+    notifyListeners();
+    try {
+      var rounds = 0;
+      do {
+        _again = false;
+        await _syncOnce();
+      } while ((_again || _ready().isNotEmpty) && ++rounds < 20);
+      _backoff = 0;
+      phase = SyncPhase.idle;
+      lastSync = clock();
+      // Held commands become ready once their undo window closes.
+      if (_queue.isNotEmpty) _schedule(undoWindow);
+    } on TodoistUnauthorized {
+      phase = SyncPhase.unauthorized;
+    } on TodoistBusy catch (e) {
+      phase = SyncPhase.offline;
+      _schedule(e.retryAfter);
+    } on TodoistException {
+      phase = SyncPhase.offline;
+      _backoff = min(_backoff + 1, 6);
+      _schedule(Duration(seconds: 5 * (1 << _backoff)));
+    } finally {
+      _inFlight.clear();
+      _changed();
+    }
+  }
+
+  List<Json> _ready() {
+    final now = clock().millisecondsSinceEpoch;
+    return _queue
+        .where((c) => ((c['hold'] as num?) ?? 0) <= now)
+        .take(100)
+        .toList();
+  }
+
+  Future<void> _syncOnce() async {
+    final batch = _ready();
+    _inFlight.addAll(batch.map((c) => c['uuid'] as String));
+    final data = await _api!.sync(
+      syncToken: _state['sync_token'] as String,
+      commands: [
+        for (final c in batch)
+          {
+            'type': c['type'],
+            'uuid': c['uuid'],
+            'args': c['args'],
+            if (c['temp_id'] != null) 'temp_id': c['temp_id'],
+          },
+      ],
+    );
+
+    final mapping = (data['temp_id_mapping'] as Map? ?? const {})
+        .cast<String, dynamic>();
+    for (final e in mapping.entries) {
+      _remap(e.key, e.value as String);
+    }
+
+    final statuses = (data['sync_status'] as Map? ?? const {})
+        .cast<String, dynamic>();
+    final failed = <Json>[];
+    _state['queue'] = [
+      for (final c in _queue)
+        if (!statuses.containsKey(c['uuid'])) c,
+    ];
+    for (final c in batch) {
+      final status = statuses[c['uuid']];
+      if (status is Map) failed.add({...c, 'error': status});
+    }
+    _handleFailures(failed);
+    _merge(data);
+    _inFlight.clear();
+    _changed();
+  }
+
+  void _merge(Json data) {
+    final full = data['full_sync'] == true;
+    final token = data['sync_token'] as String?;
+    // A failure during this round may have asked for a full refresh.
+    if (token != null && !_needsFull) _state['sync_token'] = token;
+    if (_needsFull) {
+      _state['sync_token'] = '*';
+      _again = true;
+      _needsFull = false;
+    }
+
+    for (final type in _entityTypes) {
+      final incoming = data[type];
+      if (incoming is! List) continue;
+      final map = full
+          ? <String, dynamic>{
+              for (final e in _map(type).entries)
+                if (isLocalId(e.key)) e.key: e.value,
+            }
+          : _map(type);
+      for (final raw in incoming) {
+        final entity = (raw as Map).cast<String, dynamic>();
+        final id = entity['id'] as String;
+        final gone =
+            entity['is_deleted'] == true ||
+            (type == 'items' && entity['checked'] == true);
+        if (gone) {
+          map.remove(id);
+          if (type == 'items' && entity['checked'] == true) {
+            _rememberCompleted(entity);
+          }
+        } else {
+          map[id] = entity;
+          if (type == 'items') _map('completed').remove(id);
+        }
+      }
+      _state[type] = map;
+    }
+    for (final (key, target) in [('user', 'user'), ('stats', 'stats')]) {
+      final value = data[key];
+      if (value is Map && value.isNotEmpty) {
+        _state[target] = {..._map(target), ...value.cast<String, dynamic>()}
+          // The profile echoes the API token; it belongs in the keychain only.
+          ..remove('token');
+      }
+    }
+    final limits = data['user_plan_limits'];
+    if (limits is Map && limits['current'] is Map) {
+      _state['limits'] = (limits['current'] as Map).cast<String, dynamic>();
+    }
+    for (final raw in data['collaborators'] as List? ?? const []) {
+      final person = (raw as Map).cast<String, dynamic>();
+      _map('collaborators')['${person['id']}'] = person;
+    }
+    for (final raw in data['user_item_orders'] as List? ?? const []) {
+      final order = (raw as Map).cast<String, dynamic>();
+      if (order['scope'] != 'day') continue;
+      final id = '${order['item_id']}';
+      if (order['is_deleted'] == true || order['order_key'] == null) {
+        _map('day_keys').remove(id);
+      } else {
+        _map('day_keys')[id] = order['order_key'];
+      }
+    }
+    if (full) {
+      final waiting = {for (final c in _queue) c['temp_id']};
+      _overlay.removeWhere(
+        (id, _) =>
+            !_map('items').containsKey(id) &&
+            !_map('completed').containsKey(id) &&
+            !waiting.contains(id),
+      );
+    }
+    // Edits still waiting win over what just arrived.
+    for (final c in _queue) {
+      _apply(c);
+    }
+    _invalidate();
+    _promoteLocal();
+  }
+
+  bool _needsFull = false;
+
+  void _handleFailures(List<Json> failed) {
+    for (final c in failed) {
+      final error = (c.remove('error') as Map).cast<String, dynamic>();
+      final tag = error['error_tag'] as String? ?? '';
+      final code = (error['http_code'] as num?)?.toInt() ?? 400;
+      final attempts = ((c['attempts'] as num?) ?? 0).toInt() + 1;
+      if ((code == 429 || code >= 500) && attempts < 6) {
+        _queue.add({...c, 'attempts': attempts});
+        continue;
+      }
+
+      // It pointed at something that turned out to live only on this device.
+      final args = (c['args'] as Map).cast<String, dynamic>();
+      final refs = ['project_id', 'section_id', 'parent_id', 'item_id', 'id'];
+      final resolved = {
+        for (final e in args.entries)
+          e.key: refs.contains(e.key) && e.value is String
+              ? resolve(e.value as String)
+              : e.value,
+      };
+      if (refs.any((r) => isLocalId(resolved[r] as String?))) {
+        final rerouted = _reroute({...c, 'args': resolved, 'uuid': newUuid()});
+        if (rerouted != null) _queue.add(rerouted);
+        continue;
+      }
+
+      // Or at something that is itself being sent again.
+      final waiting = {for (final q in _queue) ?q['temp_id']};
+      if (attempts < 6 && refs.any((r) => waiting.contains(resolved[r]))) {
+        _queue.add({
+          ...c,
+          'args': resolved,
+          'uuid': newUuid(),
+          'attempts': attempts,
+        });
+        continue;
+      }
+
+      final message =
+          (error['error_extra'] as Map?)?['explanation'] as String? ??
+          error['error'] as String? ??
+          'Todoist refused a change';
+      final temp = c['temp_id'] as String?;
+      final limit = tag == 'PREMIUM_ONLY' || tag.startsWith('MAX_');
+      if (temp != null) {
+        // Never drop something the user created.
+        _remap(temp, '$localPrefix$temp');
+        _addIssue(
+          limit
+              ? 'Kept on this device: $message'
+              : 'Todoist refused a new entry: $message',
+          _describe(c),
+        );
+      } else if (tag != 'ITEM_NOT_FOUND' && tag != 'NOT_FOUND') {
+        _addIssue('A change was not accepted: $message', _describe(c));
+        _needsFull = true;
+      } else {
+        _needsFull = true;
+      }
+    }
+    // Commands still waiting may refer to an entry that just became local.
+    if (failed.isNotEmpty) {
+      _state['queue'] = [for (final c in _queue) ?_reroute(c)];
+    }
+  }
+
+  void _addIssue(String message, String detail) {
+    final list = _state['issues'] as List;
+    list.insert(0, SyncIssue(message, detail, clock()).toJson());
+    if (list.length > 50) list.removeLast();
+  }
+
+  String _describe(Json c) {
+    final args = (c['args'] as Map).cast<String, dynamic>();
+    final id = args['id'] as String?;
+    return args['content'] as String? ??
+        args['name'] as String? ??
+        (id == null ? null : _map('items')[resolve(id)]?['content']) ??
+        (c['type'] as String).replaceAll('_', ' ');
+  }
+
+  /// Follows a temporary id to the one Todoist assigned.
+  String resolve(String id) {
+    var current = id;
+    for (var i = 0; i < 4; i++) {
+      final next = _map('aliases')[current] as String?;
+      if (next == null) return current;
+      current = next;
+    }
+    return current;
+  }
+
+  void _remap(String from, String to) {
+    if (from == to) return;
+    _map('aliases')[from] = to;
+    for (final type in _entityTypes) {
+      final map = _map(type);
+      final entity = map.remove(from);
+      if (entity != null) {
+        map[to] = <String, dynamic>{...entity as Json, 'id': to};
+      }
+      for (final value in map.values) {
+        final e = value as Map;
+        for (final key in const [
+          'project_id',
+          'section_id',
+          'parent_id',
+          'item_id',
+        ]) {
+          if (e[key] == from) e[key] = to;
+        }
+      }
+    }
+    for (final key in ['overlay', 'day_keys', 'completed']) {
+      final map = _map(key);
+      final value = map.remove(from);
+      if (value != null) map[to] = value;
+    }
+    for (final value in _overlay.values) {
+      final o = value as Map;
+      for (final key in const ['project_id', 'section_id']) {
+        if (o[key] == from) o[key] = to;
+      }
+      final blocked = o['blocked_by'];
+      if (blocked is List && blocked.contains(from)) {
+        o['blocked_by'] = [for (final b in blocked) b == from ? to : b];
+      }
+    }
+    // Commands already sent keep their arguments; waiting ones follow the id.
+    for (final c in _queue) {
+      final args = c['args'] as Map;
+      for (final key in args.keys.toList()) {
+        if (args[key] == from) args[key] = to;
+      }
+    }
+    for (final listener in remapListeners) {
+      listener(from, to);
+    }
+  }
+
+  void _rememberCompleted(Json item) {
+    final done = _map('completed');
+    done[item['id'] as String] = item;
+    if (done.length > 600) {
+      final oldest = done.entries.toList()
+        ..sort(
+          (a, b) => '${(a.value as Map)['completed_at']}'.compareTo(
+            '${(b.value as Map)['completed_at']}',
+          ),
+        );
+      for (final e in oldest.take(done.length - 600)) {
+        done.remove(e.key);
+      }
+    }
+  }
+
+  /// After an upgrade to a plan that stores them, sends local values up.
+  void _promoteLocal() {
+    if (!isSignedIn) return;
+    for (final e in _overlay.entries.toList()) {
+      final item = _map('items')[e.key];
+      if (item == null) continue;
+      final overlay = e.value as Map;
+      final args = <String, dynamic>{};
+      for (final (field, feature) in [
+        ('deadline', 'deadlines'),
+        ('duration', 'durations'),
+      ]) {
+        if (overlay[field] != null && can(feature)) {
+          if ((item as Map)[field] == null) args[field] = overlay[field];
+          overlay.remove(field);
+        }
+      }
+      if (args.isNotEmpty) _enqueue('item_update', {'id': e.key, ...args});
+    }
+    if (can('reminders')) {
+      for (final r in reminders.where((r) => r.isLocalOnly).toList()) {
+        if (r.type == 'location' || !_map('items').containsKey(r.taskId)) {
+          continue;
+        }
+        _map('reminders').remove(r.id);
+        _enqueue(
+          'reminder_add',
+          Map.of(r.raw)..remove('id'),
+          tempId: newUuid(),
+        );
+      }
+    }
+  }
+
+  // --------------------------------------------------------------- queries
+
+  int _revision = 0;
+  int get revision => _revision;
+  final _cache = <String, Object>{};
+  void _invalidate() {
+    _revision++;
+    _cache.clear();
+  }
+
+  T _memo<T extends Object>(String key, T Function() build) =>
+      (_cache[key] ??= build()) as T;
+}
