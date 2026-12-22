@@ -89,12 +89,17 @@ class PageTurns extends StatefulWidget {
   /// The part of a page that stays visible, so the eye finds its place.
   static const overlap = .12;
 
-  /// Where turning [by] pages ends. A calendar moves by whole pages, a list
-  /// keeps a little overlap.
+  /// Where turning [by] pages ends. A calendar moves by as many whole pages as
+  /// fit, such as the seven days of a strip. A list keeps a little overlap.
   static double target(ScrollMetrics m, int by) {
-    final step = m is PageMetrics
-        ? m.viewportDimension * m.viewportFraction
-        : m.viewportDimension * (1 - overlap);
+    final step =
+        m.viewportDimension *
+        switch (m) {
+          PageMetrics(viewportFraction: final part) when part < 1 =>
+            (1 / part + .01).floor() * part,
+          PageMetrics(viewportFraction: final part) => part,
+          _ => 1 - overlap,
+        };
     return (m.pixels + by * step).clamp(m.minScrollExtent, m.maxScrollExtent);
   }
 
@@ -198,6 +203,8 @@ class _PlacePainter extends CustomPainter {
     if (!p.hasContentDimensions || p.maxScrollExtent <= 0) return;
     final all = p.maxScrollExtent + p.viewportDimension;
     final height = size.height * p.viewportDimension / all;
+    // The list of all days is too long to show a place in.
+    if (height < 2) return;
     final top = size.height * p.pixels / all;
     canvas.drawRect(
       Rect.fromLTWH(size.width - 5, top, 3, height),

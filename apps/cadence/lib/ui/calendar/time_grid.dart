@@ -198,7 +198,7 @@ class _TimeGridState extends State<TimeGrid> {
   Widget _allDay(BuildContext context) {
     final c = context.ink;
     return Container(
-      constraints: const BoxConstraints(minHeight: 44, maxHeight: 104),
+      constraints: const BoxConstraints(maxHeight: 104),
       decoration: BoxDecoration(
         border: Border(
           top: BorderSide(color: c.line),
@@ -212,7 +212,7 @@ class _TimeGridState extends State<TimeGrid> {
             SizedBox(
               width: TimeGrid.gutter,
               child: Padding(
-                padding: const EdgeInsets.only(top: 6, left: 4, right: 4),
+                padding: const EdgeInsets.only(top: 8, left: 4, right: 4),
                 child: Text(
                   'all day',
                   textAlign: TextAlign.right,
@@ -240,11 +240,13 @@ class _TimeGridState extends State<TimeGrid> {
                       behavior: HitTestBehavior.opaque,
                       onTap: () => widget.onAdd(d, false),
                       child: Container(
-                        constraints: const BoxConstraints(minHeight: 42),
+                        // One task high, so nothing is left below a single
+                        // one. Each task ends with 1.5 px of its own.
+                        constraints: const BoxConstraints(minHeight: 28),
                         color: incoming.isEmpty
                             ? null
                             : c.accent.withValues(alpha: .12),
-                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        padding: const EdgeInsets.only(top: 3, bottom: 1.5),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

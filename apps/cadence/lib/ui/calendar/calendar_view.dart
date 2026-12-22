@@ -4,18 +4,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/day_layout.dart';
 import '../../core/models.dart';
 import '../../data/store.dart';
-import '../../integrations/calendar_bridge.dart';
 import '../common/app_scope.dart';
-import '../common/art.dart';
 import '../common/format.dart';
 import '../common/kit.dart';
 import '../common/pickers.dart';
 import '../tasks/quick_add.dart';
-import '../tasks/task_actions.dart';
-import '../tasks/task_row.dart';
 import '../common/theme.dart';
+import 'agenda.dart';
 import 'calendar_items.dart';
-import 'event_sheet.dart';
 import 'month_grid.dart';
 import 'time_grid.dart';
 
@@ -68,6 +64,7 @@ class _CalendarViewState extends State<CalendarView> {
 
   /// Kept across pages, so a new week opens at the same hour.
   final _scroll = TimeScroll();
+  final _list = GlobalKey<AgendaState>();
 
   @override
   void didChangeDependencies() {
@@ -123,6 +120,7 @@ class _CalendarViewState extends State<CalendarView> {
 
   void _goTo(DateTime day) {
     setState(() => _day = dateOnly(day));
+    if (_mode == CalendarMode.agenda) return _list.currentState?.show(_day);
     final pager = _pager!;
     if (!pager.hasClients) return;
     final page = _pageOf(_day);
@@ -135,6 +133,19 @@ class _CalendarViewState extends State<CalendarView> {
           .animateToPage(page, duration: time, curve: Motion.curve)
           .whenComplete(() => _heading = null),
     );
+  }
+
+  /// The list passes many days at once. Only the title and the button for today
+  /// depend on them.
+  void _listMoved(DateTime day) {
+    final before = _day;
+    final today = _store.today;
+    _day = day;
+    if (before.year != day.year ||
+        before.month != day.month ||
+        (before == today) != (day == today)) {
+      setState(() {});
+    }
   }
 
   void _pageChanged(int page) {
@@ -353,54 +364,13 @@ class _CalendarViewState extends State<CalendarView> {
     );
   }
 
-  Widget _agenda(CalendarItems items) {
-    final overdue = _day == _store.today ? items.overdue : const <Task>[];
-    return Column(
-      children: [
-        WeekStrip(
-          selected: _day,
-          weekStart: _store.weekStart,
-          items: items,
-          onSelect: (d) => setState(() => _day = d),
-        ),
-        Expanded(
-          child: ListView.builder(
-            key: ValueKey(_day),
-            padding: const EdgeInsets.fromLTRB(8, 0, 12, 96),
-            itemCount: 91,
-            itemBuilder: (context, i) {
-              if (i > 0) {
-                return AgendaDay(
-                  day: addDays(_day, i - 1),
-                  items: items,
-                  projectId: widget.projectId,
-                );
-              }
-              if (overdue.isEmpty) return const SizedBox();
-              return Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(left: 12),
-                    child: Heading(
-                      'Over',
-                      'due',
-                      count: overdue.length,
-                      trailing: PlusAction(
-                        'Reschedule',
-                        icon: LucideIcons.calendarClock,
-                        onPressed: () => rescheduleAll(context, overdue),
-                      ),
-                    ),
-                  ),
-                  for (final t in overdue) TaskRow(t, key: ValueKey(t.id)),
-                ],
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
+  Widget _agenda(CalendarItems items) => Agenda(
+    key: _list,
+    initialDay: _day,
+    items: items,
+    projectId: widget.projectId,
+    onDay: _listMoved,
+  );
 
   Future<void> _options(BuildContext context) {
     final store = _store;
@@ -431,21 +401,6 @@ class _CalendarViewState extends State<CalendarView> {
       ),
     ]);
   }
-}
-
-/// Moves every task in [tasks] to one chosen day, keeping times and repeats.
-Future<void> rescheduleAll(BuildContext context, List<Task> tasks) async {
-  final store = context.app.store;
-  final messenger = ScaffoldMessenger.of(context);
-  final day = await pickDay(context, title: 'Move all', second: 'to');
-  if (day == null) return;
-  for (final t in tasks) {
-    store.reschedule(t.id, day);
-  }
-  toastOn(
-    messenger,
-    'Moved ${plural(tasks.length, 'task')} to ${friendlyDay(day, store.today)}',
-  );
 }
 
 class _TodayTile extends StatelessWidget {
@@ -493,206 +448,6 @@ class _TodayTile extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    ),
-  );
-}
-
-/// One week of days with dots for what is planned.
-class WeekStrip extends StatelessWidget {
-  const WeekStrip({
-    super.key,
-    required this.selected,
-    required this.weekStart,
-    required this.items,
-    required this.onSelect,
-  });
-  final DateTime selected;
-  final int weekStart;
-  final CalendarItems items;
-  final ValueChanged<DateTime> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.ink;
-    final start = weekStartOf(selected, weekStart);
-    return GestureDetector(
-      onHorizontalDragEnd: (d) {
-        final v = d.primaryVelocity ?? 0;
-        if (v.abs() > 150) onSelect(addDays(selected, v < 0 ? 7 : -7));
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: c.line)),
-        ),
-        child: Row(
-          children: [
-            for (var i = 0; i < 7; i++)
-              Expanded(
-                child: () {
-                  final d = addDays(start, i);
-                  final count = items.tasksOn(d).length;
-                  return Semantics(
-                    button: true,
-                    selected: d == selected,
-                    label:
-                        '${weekdayNames[d.weekday - 1]} ${d.day}, '
-                        '${plural(count, 'task')}',
-                    excludeSemantics: true,
-                    child: InkWell(
-                      onTap: () => onSelect(d),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Column(
-                          children: [
-                            Text(
-                              weekdayShort(d)[0],
-                              style: context.type.labelSmall,
-                            ),
-                            const Gap(2),
-                            DayNumber(
-                              d.day,
-                              today: d == items.today,
-                              selected: d == selected,
-                            ),
-                            const Gap(3),
-                            Container(
-                              width: 4,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: count > 0
-                                    ? c.accent
-                                    : Colors.transparent,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }(),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A day's events and tasks as a readable list.
-class AgendaDay extends StatelessWidget {
-  const AgendaDay({
-    super.key,
-    required this.day,
-    required this.items,
-    this.projectId,
-    this.showEmpty = false,
-  });
-  final DateTime day;
-  final CalendarItems items;
-  final String? projectId;
-  final bool showEmpty;
-
-  @override
-  Widget build(BuildContext context) {
-    final near = daysBetween(items.today, day).abs() < 2;
-    final tasks = items.tasksOn(day);
-    final events = items.eventsOn(day);
-    final repeats = items.repeatsOn(day);
-    final minutes = tasks.fold(0, (sum, t) => sum + (t.durationMinutes ?? 0));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 12, top: 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: TwoTone(
-                  near
-                      ? friendlyDay(day, items.today)
-                      : weekdayNames[day.weekday - 1],
-                  shortDate(day, thisYear: items.today.year),
-                  style: context.type.titleMedium,
-                ),
-              ),
-              if (minutes > 0)
-                Text(
-                  '${duration(minutes)} planned',
-                  style: context.type.labelMedium,
-                ),
-              QuietIcon(
-                LucideIcons.plus,
-                label: 'Add a task on ${shortDate(day)}',
-                size: 18,
-                color: context.ink.accent,
-                onPressed: () =>
-                    showQuickAdd(context, day: day, projectId: projectId),
-              ),
-            ],
-          ),
-        ),
-        for (final e in events) EventRow(e),
-        for (final t in tasks)
-          TaskRow(
-            t,
-            key: ValueKey(t.id),
-            showDay: false,
-            showProject: projectId == null,
-          ),
-        for (final t in repeats)
-          Opacity(
-            opacity: .6,
-            child: Line(
-              title: plain(t.title),
-              subtitle: 'Repeats ${t.due!.string}',
-              indent: 12,
-              icon: LucideIcons.repeat,
-              onTap: () => TaskActions.open(context, t.id),
-            ),
-          ),
-        if (showEmpty && events.isEmpty && tasks.isEmpty && repeats.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20),
-            child: Column(
-              children: [
-                const Art('garden', height: 96),
-                const Gap(8),
-                Text('Nothing planned', style: context.type.bodySmall),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class EventRow extends StatelessWidget {
-  const EventRow(this.event, {super.key});
-  final CalendarEvent event;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: () => showEvent(context, event),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Row(
-        children: [
-          Container(width: 3, height: 34, color: shade(event.color)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(event.title, style: context.type.bodyMedium),
-                Text(eventTime(context, event), style: context.type.bodySmall),
-              ],
-            ),
-          ),
-          Icon(LucideIcons.calendar, size: 15, color: context.ink.faint),
-        ],
       ),
     ),
   );

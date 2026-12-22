@@ -5,7 +5,7 @@ import '../../core/models.dart';
 import '../common/app_scope.dart';
 import '../common/art.dart';
 import '../calendar/calendar_items.dart';
-import '../calendar/calendar_view.dart' show EventRow, rescheduleAll;
+import '../calendar/agenda.dart' show EventRow, rescheduleAll;
 import '../common/format.dart';
 import '../common/kit.dart';
 import 'quick_add.dart';

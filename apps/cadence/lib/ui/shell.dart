@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -274,18 +275,23 @@ class _ShellState extends State<Shell> {
           child: InkResponse(
             onTap: () => _select(i),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 54),
+              constraints: const BoxConstraints(minHeight: 55),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  AnimatedContainer(
-                    duration: Motion.of(context, Motion.state),
-                    height: 2.5,
-                    width: active ? 18 : 0,
-                    color: c.ink,
+                  SizedBox(
+                    // The symbols leave one pixel free at their top.
+                    height: BarEdge.line + BarEdge.space - 1,
+                    child: Align(
+                      alignment: const Alignment(0, .1),
+                      child: AnimatedContainer(
+                        duration: Motion.of(context, Motion.state),
+                        height: 2.5,
+                        width: active ? 18 : 0,
+                        color: c.ink,
+                      ),
+                    ),
                   ),
-                  const Gap(5),
                   Icon(icon, size: 21, color: active ? c.ink : c.body),
                   const Gap(3),
                   Text(
@@ -304,31 +310,32 @@ class _ShellState extends State<Shell> {
       );
     }
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.surface,
-        border: Border(top: BorderSide(color: c.line)),
-      ),
+    return CustomPaint(
+      painter: BarEdge(fill: c.surface, color: c.line),
       child: SafeArea(
         top: false,
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             item(0),
             item(1),
-            Semantics(
-              button: true,
-              label: 'Add task',
-              onTap: _add,
-              excludeSemantics: true,
-              child: PressBox(
-                fill: c.ink,
-                pressed: c.onInk.withValues(alpha: .18),
-                shape: const CircleBorder(),
-                elevation: 3,
+            Padding(
+              padding: const EdgeInsets.only(top: BarEdge.buttonTop),
+              child: Semantics(
+                button: true,
+                label: 'Add task',
                 onTap: _add,
-                child: SizedBox.square(
-                  dimension: 50,
-                  child: Icon(LucideIcons.plus, color: c.onInk, size: 24),
+                excludeSemantics: true,
+                child: PressBox(
+                  fill: c.ink,
+                  pressed: c.onInk.withValues(alpha: .18),
+                  shape: const CircleBorder(),
+                  elevation: 3,
+                  onTap: _add,
+                  child: SizedBox.square(
+                    dimension: BarEdge.button,
+                    child: Icon(LucideIcons.plus, color: c.onInk, size: 24),
+                  ),
                 ),
               ),
             ),
@@ -345,6 +352,77 @@ class _ShellState extends State<Shell> {
     // On Today a new task is for today unless the text says otherwise.
     day: _tab == 0 ? context.app.store.today : null,
   );
+}
+
+/// The tab bar and the line above it. The line rises over the add button in
+/// one curve, and keeps as far from it as from the symbols of the tabs. The
+/// rise lies above the bar's own area, so the page keeps its height.
+class BarEdge extends CustomPainter {
+  const BarEdge({required this.fill, required this.color});
+  final Color fill;
+  final Color color;
+
+  static const line = 1.0;
+  static const space = 12.0;
+  static const button = 50.0;
+  static const buttonTop = 3.0;
+
+  /// The radius with which the line leaves the straight part.
+  static const _bend = 28.0;
+
+  /// The middle of the line, from left to right.
+  static Path path(double width) {
+    const y = line / 2;
+    const radius = button / 2 + space + y;
+    const centre = buttonTop + button / 2;
+    const reach = radius + _bend;
+    const drop = centre - y + _bend;
+    final side = sqrt(reach * reach - drop * drop);
+    // Where the bend passes into the arc around the button.
+    final joint = Offset(side, -drop) * (radius / reach);
+    final x = width / 2;
+    return Path()
+      ..moveTo(0, y)
+      ..lineTo(x - side, y)
+      ..arcToPoint(
+        Offset(x - joint.dx, centre + joint.dy),
+        radius: const Radius.circular(_bend),
+        clockwise: false,
+      )
+      ..arcToPoint(
+        Offset(x + joint.dx, centre + joint.dy),
+        radius: const Radius.circular(radius),
+      )
+      ..arcToPoint(
+        Offset(x + side, y),
+        radius: const Radius.circular(_bend),
+        clockwise: false,
+      )
+      ..lineTo(width, y);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final edge = path(size.width);
+    canvas
+      ..drawPath(
+        Path.from(edge)
+          ..lineTo(size.width, size.height)
+          ..lineTo(0, size.height)
+          ..close(),
+        Paint()..color = fill,
+      )
+      ..drawPath(
+        edge,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = line,
+      );
+  }
+
+  @override
+  bool shouldRepaint(BarEdge old) => old.fill != fill || old.color != color;
 }
 
 /// Quiet unless something needs attention.

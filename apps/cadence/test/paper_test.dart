@@ -141,6 +141,19 @@ void main() {
       );
       expect(PageTurns.target(month, 1), 8400);
     });
+
+    test('moves the strip of days by the week it shows', () {
+      final strip = PageMetrics(
+        minScrollExtent: 0,
+        maxScrollExtent: 40000,
+        pixels: 8000,
+        viewportDimension: 420,
+        axisDirection: AxisDirection.right,
+        viewportFraction: 1 / 7,
+        devicePixelRatio: 2,
+      );
+      expect(PageTurns.target(strip, 1), closeTo(8420, .001));
+    });
   });
 
   group('All-day events', () {

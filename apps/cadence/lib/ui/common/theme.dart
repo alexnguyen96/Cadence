@@ -336,6 +336,8 @@ ThemeData cadenceTheme(
           ? pair.$2
           : pair.$3,
       behavior: SnackBarBehavior.floating,
+      // Clear of the rise in the line above the tabs.
+      insetPadding: const EdgeInsets.fromLTRB(15, 5, 15, 16),
       shape: large,
       elevation: 0,
     ),

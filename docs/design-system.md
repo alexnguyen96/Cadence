@@ -2707,6 +2707,12 @@ on iPhone, Mac and the web, and is black and white on Android.
 `illustrations.py` draws every size, including the dark and tinted versions for
 iOS and the single-color ones for Android.
 
+**Tab bar.** The hairline above the tabs rises over the add button in one smooth
+curve (`BarEdge`). Its distance from the button equals the 12 px between the
+line and the tab symbols; change both together. The rise lies over the page and
+takes no height from it, so nothing at the bottom middle of a page may depend on
+the last 10 px.
+
 **Wide windows.** From 720 px on, the tabs move from the bottom to a column on
 the left with the add button on top. Lists stay 760 px wide at most and sheets
 600 px; calendars and boards use all the space. Q adds a task, / searches, and
@@ -2755,6 +2761,15 @@ Destructive changes offer Undo, or ask first when Undo is impossible.
 events from other calendars are outlined; future repeats are faded and cannot be
 dragged. Holding picks up a task, which snaps to 15 minutes. Dropping a task in
 the all-day row removes its time.
+
+The all-day row is as high as its tasks, at least one, with 3 px above and below
+them. This is an exception to the 44 px minimum above, because a taller row
+leaves a gap over the rule that closes it. In the list, the strip of days and
+the days below move together ([agenda.dart](../apps/cadence/lib/ui/calendar/agenda.dart)):
+the strip glides freely, stops at a whole day, and its first day is the one at
+the top of the list. While the list scrolls, the strip moves on only over the
+last 64 px of a day. When one of them takes over, the other must not jump. With
+Reduce Motion and on e-ink the strip changes by whole days.
 
 **Charts.** One series in `ink`, bars at most 24 px wide with a 4 px rounded end
 and a square baseline, and hairline grid lines. A tap shows the exact value, and
