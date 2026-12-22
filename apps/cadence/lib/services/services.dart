@@ -128,8 +128,9 @@ class Services {
 
   Future<void> signOut() async {
     focus.stop();
-    await secrets.write(Secret.todoist, null);
+    // First, so a renewal still running cannot save the session again.
     await store.signOut();
+    await secrets.write(Secret.todoist, null);
   }
 
   void startDemo() {
