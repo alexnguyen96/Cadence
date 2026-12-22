@@ -114,8 +114,8 @@ all-day row removes its time.
 
 Every view names the days it shows. The day view has one line above the hours
 with the date in a circle, filled for today, "Yesterday", "Today" or "Tomorrow"
-beside it where that applies, and the full day at the right, such as "Wednesday
-23 December". It belongs to the page, so it moves with a swipe.
+beside it where that applies, and the full day in two tones at the right, such as
+"Wednesday 23 December". It belongs to the page, so it moves with a swipe.
 
 The all-day row is as high as its tasks, at least one, with 3 px above and below
 them. This is an exception to the 44 px minimum for touch targets, because a

@@ -196,9 +196,10 @@ class _TimeGridState extends State<TimeGrid> {
               const SizedBox(width: 12),
             ],
             Expanded(
-              child: Text(
-                fullDay(day),
-                textAlign: TextAlign.right,
+              child: TwoTone(
+                weekdayNames[day.weekday - 1],
+                '${day.day} ${monthNames[day.month - 1]}',
+                align: TextAlign.right,
                 style: context.type.titleMedium,
               ),
             ),
