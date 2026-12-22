@@ -104,6 +104,11 @@ other calendars are outlined; future repeats are faded and cannot be dragged.
 Holding picks up a task, which snaps to 15 minutes. Dropping a task in the
 all-day row removes its time.
 
+Every view names the days it shows. The day view has one line above the hours
+with the date in a circle, filled for today, the weekday, and "Yesterday",
+"Today" or "Tomorrow" where it applies. It belongs to the page, so it moves with
+a swipe.
+
 The all-day row is as high as its tasks, at least one, with 3 px above and below
 them. This is an exception to the 44 px minimum for touch targets, because a
 taller row leaves a gap over the rule that closes it. In the list, the strip of

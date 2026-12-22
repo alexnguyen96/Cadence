@@ -152,7 +152,7 @@ class _TimeGridState extends State<TimeGrid> {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      if (widget.span > 1) _header(context),
+      widget.span > 1 ? _header(context) : _dayHeader(context),
       _allDay(context),
       Expanded(
         child: SingleChildScrollView(
@@ -164,6 +164,44 @@ class _TimeGridState extends State<TimeGrid> {
       ),
     ],
   );
+
+  /// The one day of the day view. It is part of the page, so a swipe moves it
+  /// along.
+  Widget _dayHeader(BuildContext context) {
+    final day = widget.first;
+    final today = widget.items.today;
+    final weekday = weekdayNames[day.weekday - 1];
+    final near = daysBetween(today, day).abs() < 2;
+    return Semantics(
+      header: true,
+      label:
+          '$weekday ${shortDate(day, thisYear: today.year)}'
+          '${near ? ', ${friendlyDay(day, today)}' : ''}',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(0, 6, Screen.side, 6),
+        child: Row(
+          children: [
+            SizedBox(
+              width: TimeGrid.gutter,
+              child: Center(
+                child: DayNumber(
+                  day.day,
+                  today: day == today,
+                  selected: true,
+                  size: 32,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Expanded(child: Text(weekday, style: context.type.titleMedium)),
+            if (near)
+              Text(friendlyDay(day, today), style: context.type.bodySmall),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _header(BuildContext context) => Padding(
     padding: const EdgeInsets.only(left: TimeGrid.gutter, top: 6),
