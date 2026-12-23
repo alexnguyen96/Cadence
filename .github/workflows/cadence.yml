@@ -102,6 +102,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Fewer downloads, which the servers limit.
+          cache: gradle
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version-file: .fvmrc
@@ -117,12 +119,22 @@ jobs:
             echo "::notice::Signed with a throwaway key, so this APK cannot update an installed one. See Android in the README."
           fi
       - name: Build
-        run: >-
-          flutter build apk --release --no-pub
-          --target-platform android-arm,android-arm64
-          --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
-          --dart-define="GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID"
-          2>&1 | tee build.log
+        # The servers with the build tools sometimes turn GitHub's machines away.
+        # Only that is worth another try.
+        run: |
+          for wait in 60 180 0; do
+            if flutter build apk --release --no-pub \
+              --target-platform android-arm,android-arm64 \
+              --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER" \
+              --dart-define="GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID" \
+              2>&1 | tee build.log; then exit 0; fi
+            grep -qE 'Could not (GET|HEAD) |status code (429|5[0-9]{2})' build.log || exit 1
+            if [ "$wait" -gt 0 ]; then
+              echo "::notice::A download failed. Next try in $wait seconds."
+              sleep "$wait"
+            fi
+          done
+          exit 1
       - *errors
       - name: Package
         run: |
