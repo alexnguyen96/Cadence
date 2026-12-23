@@ -216,7 +216,7 @@ void main() {
   test('signing out during a sync deletes nothing on the server', () async {
     store.addTask(content: 'A');
     await sync();
-    service.onRead = store.signOut;
+    service.onRead = store.clear;
     await expectLater(sync(), throwsA(isA<SyncStopped>()));
     expect(service.all, hasLength(1));
     expect(store.module('caldav'), isEmpty);
@@ -392,6 +392,46 @@ void main() {
     expect(service.all, hasLength(2));
     expect(store.tasks, hasLength(2));
     expect(server.entities['items'], hasLength(2));
+  });
+
+  test('removing Todoist tasks leaves the server alone', () async {
+    final server = FakeTodoist();
+    store = blank();
+    await store.load();
+    await store.signIn(TodoistApi('t', client: server.client));
+    final work = store.addProject(name: 'Work');
+    store.addTask(content: 'Report', projectId: work);
+    store.addTask(content: 'Milk');
+    await store.sync();
+    await sync();
+    await store.signOut();
+    store.addTask(content: 'Mine');
+    await sync();
+    expect(service.all, hasLength(3));
+
+    TaskBridge.release(store, store.removeTodoist());
+    await sync();
+    await sync();
+    expect(service.deleted, 0);
+    expect(service.all, hasLength(3));
+    expect(store.tasks.single.title, 'Mine');
+    // Someone else edits a copy, which does not bring it back.
+    final milk = service.named('Milk');
+    service.put('list0', const TaskFields(title: 'Oat milk'), id: milk.id);
+    await sync();
+    expect(store.tasks.single.title, 'Mine');
+
+    // Back in Todoist, all of it is followed as before.
+    await store.signIn(TodoistApi('t', client: server.client));
+    await store.sync();
+    await sync();
+    await sync();
+    expect(service.all, hasLength(3));
+    expect(store.tasks, hasLength(3));
+    expect(store.tasks.map((t) => t.title), contains('Oat milk'));
+    store.deleteTask(store.tasks.firstWhere((t) => t.title == 'Report').id);
+    await sync();
+    expect(service.deleted, 1);
   });
 
   group('addresses', () {

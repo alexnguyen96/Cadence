@@ -219,6 +219,8 @@ class TaskBridge {
     for (final e in _lists.entries) {
       if (e.value['off'] == true) continue;
       final project = store.project(e.key);
+      if (project == null && e.value['away'] == true) continue;
+      e.value.remove('away');
       if (project == null || project.isArchived) {
         // Removed or archived here: leave the server's list alone, and
         // remember it so it is not imported again.
@@ -407,7 +409,11 @@ class TaskBridge {
     final cursors = <Json, String?>{};
     for (final e in _lists.entries.toList()) {
       final list = e.value['list'] as String;
-      if (e.value['off'] == true || !present.contains(list)) continue;
+      if (e.value['off'] == true ||
+          e.value['away'] == true ||
+          !present.contains(list)) {
+        continue;
+      }
       final known = {
         ...((e.value['skip'] as Map?) ?? const {}).cast<String, String>(),
         for (final l in _links.values)
@@ -601,6 +607,8 @@ class TaskBridge {
 
   /// Copies what changed on the server only.
   void _merge(String id, Json link, RemoteTask r) {
+    // Read again once the task is back.
+    if (link['away'] == true && store.task(id) == null) return;
     link
       ..['id'] = r.id
       ..['version'] = r.version;
@@ -669,6 +677,8 @@ class TaskBridge {
         continue;
       }
       final t = store.task(e.key);
+      if (t == null && link['away'] == true) continue;
+      link.remove('away');
       try {
         // Finished long ago: the store only remembers the latest ones, but
         // the link still knows the text and can lock it.
@@ -804,4 +814,27 @@ class TaskBridge {
   /// Stops syncing. Tasks stay on both sides.
   static void disconnect(AppStore store, String id) =>
       store.saveModule(id, <String, dynamic>{});
+
+  /// Leaves the copies of [tasks] alone in every connected app. They were taken
+  /// off this device, which is not the same as deleting or finishing them. If
+  /// they come back, they are followed again.
+  static void release(AppStore store, Set<String> tasks) {
+    for (final id in const ['caldav', 'google_tasks', 'notion']) {
+      final state = store.module(id);
+      Json marked(String key, bool Function(String id) isAway) => {
+        for (final e in ((state[key] as Map?) ?? const {}).entries)
+          e.key: {
+            ...e.value as Map,
+            if (isAway(store.resolve('${e.key}'))) 'away': true,
+          },
+      };
+      if (state['links'] == null) continue;
+      store.saveModule(id, {
+        ...state,
+        'links': marked('links', tasks.contains),
+        if (state['lists'] != null)
+          'lists': marked('lists', (id) => store.project(id) == null),
+      });
+    }
+  }
 }

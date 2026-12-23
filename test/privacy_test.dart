@@ -2,6 +2,7 @@ import 'package:cadence/core/date_parser.dart';
 import 'package:cadence/core/quick_add.dart';
 import 'package:cadence/data/storage_base.dart';
 import 'package:cadence/data/store.dart';
+import 'package:cadence/data/todoist_api.dart';
 import 'package:cadence/focus/focus_controller.dart';
 import 'package:cadence/integrations/calendar_bridge.dart';
 import 'package:cadence/services/app_lock.dart';
@@ -12,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_google.dart';
+import 'support/fake_todoist.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -157,14 +159,31 @@ void main() {
       await app.saveNow();
     });
 
-    test('signing out keeps events, the key and the daily backups', () async {
-      await app.signOut();
+    test('leaving keeps events, the key and the daily backups', () async {
+      await app.leave();
       await app.saveNow();
       expect(app.store.mode, 'signed_out');
       expect(app.events.count('google'), 1);
       expect(await secrets.read(Secret.vault), isNotNull);
       expect(await app.backups(), hasLength(1));
       expect(storage.files['state'], isNot(contains('Secret plan')));
+    });
+
+    test('signing out of Todoist keeps the tasks but not the token', () async {
+      final server = FakeTodoist();
+      await app.store.signIn(TodoistApi('t', client: server.client));
+      await app.store.sync();
+      await secrets.write(Secret.todoist, 'token');
+      await app.signOut();
+      expect(app.store.tasks.single.title, 'Secret plan');
+      expect(await secrets.read(Secret.todoist), isNull);
+      expect(await secrets.read(Secret.vault), isNotNull);
+
+      await app.removeTodoist();
+      expect(app.store.tasks, isEmpty);
+      expect(app.events.count('google'), 1);
+      expect(storage.files['state'], isNot(contains('Secret plan')));
+      expect(server.item('Secret plan')['is_deleted'], isNull);
     });
 
     test('erasing leaves nothing readable behind', () async {

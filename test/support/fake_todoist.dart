@@ -198,14 +198,29 @@ class FakeTodoist {
             'checked': true,
           'completed_at': '2026-12-22T10:00:00Z',
         });
+        if (due?['is_recurring'] == true) break;
+        // Its sub-tasks are completed with it.
+        for (final e in entities['items']!.values.toList()) {
+          if (e['parent_id'] == id && e['checked'] != true) {
+            _run({
+              'type': type,
+              'args': {'id': e['id']},
+            });
+          }
+        }
       case 'item_uncomplete':
         put('items', {...entities['items']![id]!, 'checked': false});
       case 'item_delete':
         put('items', {...entities['items']![id]!, 'is_deleted': true});
       case 'item_move':
+        final home =
+            entities['items']![args['parent_id']] ??
+            entities['sections']![args['section_id']];
         put('items', {
           ...entities['items']![id]!,
-          'project_id': args['project_id'] ?? 'inbox',
+          'parent_id': args['parent_id'],
+          'section_id': args['section_id'],
+          'project_id': args['project_id'] ?? home?['project_id'] ?? 'inbox',
         });
       case 'item_update_date_complete':
         put('items', {...entities['items']![id]!, 'due': args['due']});
@@ -225,6 +240,11 @@ class FakeTodoist {
         create('sections', args);
       case 'project_update':
         put('projects', {...entities['projects']![id]!, ...args});
+      case 'project_delete' || 'project_archive':
+        put('projects', {...entities['projects']![id]!, 'is_deleted': true});
+        for (final i in entities['items']!.values.toList()) {
+          if (i['project_id'] == id) put('items', {...i, 'is_deleted': true});
+        }
       case 'section_update':
         put('sections', {...entities['sections']![id]!, ...args});
       case 'note_update':

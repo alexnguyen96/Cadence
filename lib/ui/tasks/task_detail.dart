@@ -453,7 +453,7 @@ class _TaskDetailState extends State<TaskDetail> {
                           }
                         },
                       ),
-                      if (t.deviceOnlyFields.isNotEmpty)
+                      if (store.isSignedIn && t.deviceOnlyFields.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 10),
                           child: Text(

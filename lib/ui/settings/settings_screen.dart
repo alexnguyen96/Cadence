@@ -67,12 +67,18 @@ class SettingsScreen extends StatelessWidget {
               Text(
                 store.isSignedIn
                     ? '${store.user['full_name'] ?? 'Todoist'}'
+                    : store.hasTodoistData
+                    ? 'Signed out of Todoist'
                     : store.planName,
                 style: context.type.titleMedium,
               ),
               Text(
                 store.isDemo
                     ? 'Nothing here leaves this $deviceName.'
+                    : store.hasTodoistData
+                    ? 'Your tasks are still on this $deviceName, but no longer '
+                          'sync with Todoist. Signing in to the same account '
+                          'again sends what you changed here.'
                     : store.isLocal
                     ? app.caldav.isActive
                           ? 'Your tasks are on this $deviceName and on '
@@ -106,9 +112,17 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   if (store.isLocal)
                     PlusAction(
-                      'Move to Todoist',
+                      store.hasTodoistData
+                          ? 'Sign in to Todoist'
+                          : 'Move to Todoist',
                       icon: LucideIcons.logIn,
                       onPressed: () => go(signInAgain(context)),
+                    ),
+                  if (store.hasTodoistData)
+                    PlusAction(
+                      'Remove Todoist tasks',
+                      icon: LucideIcons.trash2,
+                      onPressed: () => _removeTodoist(context),
                     ),
                   PlusAction(
                     store.isDemo
@@ -412,17 +426,50 @@ class SettingsScreen extends StatelessWidget {
                   'every connection and your privacy key. Export a backup and '
                   'save your recovery code first to keep them.'
             else
-              'Your tasks stay in Todoist. Focus sessions, habits and other '
-                  'data kept on this $deviceName are removed. Export a backup '
-                  'first to keep them.\n\nDaily backups and events from your '
-                  'calendars stay. You can delete the events under Connected '
-                  'apps.',
+              'Your tasks and everything else stay on this $deviceName, but '
+                  'no longer sync with Todoist. You can then remove the '
+                  'tasks that came from Todoist here in the settings.',
             if (waiting > 0)
-              '${plural(waiting, 'change')} not yet sent will be lost.',
+              '${plural(waiting, 'change')} not yet in Todoist. Signing in to '
+                  'the same account again sends ${waiting == 1 ? 'it' : 'them'}.',
           ].join('\n\n'),
           action: app.store.isLocal ? 'Erase everything' : 'Sign out',
+          danger: app.store.isLocal,
         );
     if (!ok || !context.mounted) return;
-    await (app.store.isLocal ? app.eraseAll() : app.signOut());
+    await (app.store.isLocal
+        ? app.eraseAll()
+        : app.store.isDemo
+        ? app.leave()
+        : app.signOut());
+  }
+
+  static Future<void> _removeTodoist(BuildContext context) async {
+    final app = context.app;
+    final messenger = ScaffoldMessenger.of(context);
+    final copies = [
+      if (app.notion.isActive) 'Notion',
+      if (app.caldav.isActive) app.caldav.host,
+    ];
+    final mirrored = ['apple', 'google'].any(app.calendars.mirrors);
+    final ok = await confirm(
+      context,
+      title: 'Remove Todoist tasks?',
+      body: [
+        '${plural(app.store.todoistTaskCount, 'open task')} and the finished '
+            'tasks, projects, labels, filters and comments from Todoist are '
+            'removed from this $deviceName. Your Todoist account keeps them.',
+        'What you added after signing out stays, with the projects it is in.',
+        if (app.store.hasUnsentChanges)
+          'What you changed on tasks from Todoist after signing out is lost.',
+        if (copies.isNotEmpty) 'The copies in ${copies.join(' and ')} stay.',
+        if (mirrored) 'Their entries in your calendar are removed.',
+        'The daily backups keep them for up to a week.',
+      ].join('\n\n'),
+      action: 'Remove Todoist tasks',
+    );
+    if (!ok) return;
+    await app.removeTodoist();
+    toastOn(messenger, 'Todoist tasks removed');
   }
 }

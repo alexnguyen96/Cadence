@@ -2,14 +2,17 @@ import 'package:cadence/core/models.dart';
 import 'package:cadence/core/vault.dart';
 import 'package:cadence/data/storage_base.dart';
 import 'package:cadence/data/store.dart';
+import 'package:cadence/data/todoist_api.dart';
 import 'package:cadence/integrations/calendar_bridge.dart';
 import 'package:cadence/integrations/event_store.dart';
 import 'package:cadence/integrations/integration_exception.dart';
 import 'package:cadence/integrations/notion.dart';
 import 'package:cadence/integrations/steady.dart';
+import 'package:cadence/integrations/task_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_notion.dart';
+import 'support/fake_todoist.dart';
 
 void main() {
   final now = DateTime(2026, 3, 4, 10);
@@ -79,6 +82,33 @@ void main() {
     await bridge.run();
     expect(store.task(a), isNull);
     expect(notion.prop(pageOf['B']!, 'Done')['checkbox'], isTrue);
+  });
+
+  test('removing Todoist tasks finishes nothing in Notion', () async {
+    final server = FakeTodoist();
+    await store.signIn(TodoistApi('t', client: server.client));
+    store.addTask(content: 'Report');
+    await store.sync();
+    await bridge.connect(const NotionSource('ds', 'Tasks'));
+    await bridge.run();
+    await store.signOut();
+    store.addTask(content: 'Mine');
+    await bridge.run();
+    expect(notion.pages, hasLength(2));
+
+    TaskBridge.release(store, store.removeTodoist());
+    expect(await bridge.run(), (sent: 0, received: 0));
+    expect(notion.prop('page0', 'Done')['checkbox'], isFalse);
+    expect(store.tasks.single.title, 'Mine');
+
+    // Back in Todoist, the row belongs to the task again.
+    await store.signIn(TodoistApi('t', client: server.client));
+    await store.sync();
+    await bridge.run();
+    expect(notion.pages, hasLength(2));
+    store.completeTask(store.tasks.firstWhere((t) => t.title == 'Report').id);
+    await bridge.run();
+    expect(notion.prop('page0', 'Done')['checkbox'], isTrue);
   });
 
   test('a new row becomes one task', () async {

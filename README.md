@@ -63,7 +63,7 @@ on your other devices.
 | Sign-ins and your privacy key | Keychain (iPhone, Mac), Keystore (Android), browser storage (web) |
 
 Without an account, everything is on the device. Use **Settings, Export a
-backup** before deleting the app or signing out.
+backup** before deleting the app.
 
 ## Privacy
 
@@ -105,6 +105,13 @@ but not your text. The apps do neither.
 Quick Add works the same, because it runs on the device. Connect a CalDAV server
 to have the tasks on other devices. Signing in to Todoist later moves them
 there.
+
+**Signing out of Todoist.** Your tasks stay on the device and stop syncing.
+Signing in to the same account again sends what you changed, without doubling
+anything; what was deleted in Todoist meanwhile goes. **Settings, Remove Todoist
+tasks** takes everything from Todoist off the device and keeps what you added
+after signing out. Your account is not touched, and neither are the copies in
+Notion or on a CalDAV server.
 
 ## Get the apps
 

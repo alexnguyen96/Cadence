@@ -141,7 +141,7 @@ void main() {
     await hub.connectGoogle(client);
     remind(on(23), 0);
     expect(notices(), hasLength(1));
-    await store.signOut();
+    await store.clear();
     expect(notices(), isEmpty);
   });
 }

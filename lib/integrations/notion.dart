@@ -587,6 +587,8 @@ class NotionBridge {
         final pageId = link['page'] as String;
         final t = store.task(e.key);
         if (t == null) {
+          // Taken off this device, which does not finish it.
+          if (link['away'] == true) continue;
           if (page?.done != true) {
             await patch(pageId, {
               'properties': {
@@ -598,6 +600,7 @@ class NotionBridge {
           links.removeWhere((_, l) => identical(l, link));
           continue;
         }
+        link.remove('away');
         if (page?.done == true) {
           store.completeTask(t.id);
           received++;

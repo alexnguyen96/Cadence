@@ -18,6 +18,7 @@ import '../integrations/calendar_hub.dart';
 import '../integrations/event_store.dart';
 import '../integrations/integration_exception.dart';
 import '../integrations/notion.dart';
+import '../integrations/task_bridge.dart';
 import 'app_lock.dart';
 import 'demo.dart';
 import 'notifier.dart';
@@ -151,11 +152,26 @@ class Services {
     unawaited(store.sync());
   }
 
-  /// Calendar events and the daily backups stay on the device.
+  /// Everything stays on the device, and so do the connected apps.
   Future<void> signOut() async {
-    focus.stop();
     // First, so a renewal still running cannot save the session again.
     await store.signOut();
+    await secrets.write(Secret.todoist, null);
+  }
+
+  /// Removes what came from Todoist after signing out of it. Todoist itself,
+  /// Notion and task servers keep their copies.
+  Future<void> removeTodoist() async {
+    notion.stop();
+    TaskBridge.release(store, store.removeTodoist());
+    await store.saveNow();
+    bridgeSoon();
+  }
+
+  /// Back to the first screen. Calendar events and the daily backups stay.
+  Future<void> leave() async {
+    focus.stop();
+    await store.clear();
     await secrets.write(Secret.todoist, null);
     // Its links are gone, so connecting again has to start over.
     if (caldav.isActive) await caldav.disconnect();
@@ -163,7 +179,7 @@ class Services {
 
   /// Leaves nothing behind but the choice of theme and similar settings.
   Future<void> eraseAll() async {
-    await signOut();
+    await leave();
     for (final id in ['google', 'apple']) {
       if (calendars.isConnected(id)) await calendars.disconnect(id);
     }

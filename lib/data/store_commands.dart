@@ -45,9 +45,12 @@ extension StoreCommands on AppStore {
     edits++;
     command = _splitByPlan(command);
     final cloud = _reroute(command);
-    if (cloud != null) _apply(cloud);
     final emptyUpdate =
         type.endsWith('_update') && (args.length == 1 && args['id'] != null);
+    if (cloud != null) {
+      if (isSignedOut && !emptyUpdate) _note(cloud);
+      _apply(cloud);
+    }
     if (cloud != null && isSignedIn && !emptyUpdate) {
       _queue.add(cloud);
       _schedule(

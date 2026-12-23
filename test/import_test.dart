@@ -391,7 +391,7 @@ void main() {
   test('signing out while events are read stores nothing new', () async {
     await hub.connectGoogle(client);
     final running = hub.sync();
-    await store.signOut();
+    await store.clear();
     events.clear();
     await running;
     expect(events.all, isEmpty);

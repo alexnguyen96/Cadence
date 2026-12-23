@@ -181,6 +181,10 @@ class Task {
 const localPrefix = 'local-';
 bool isLocalId(String? id) => id != null && id.startsWith(localPrefix);
 
+/// Whether an entry was made on this device and Todoist has not named it yet.
+bool isOwnId(String id) => isLocalId(id) || _uuid.hasMatch(id);
+final _uuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-');
+
 class Project {
   Project(this.raw);
   final Json raw;

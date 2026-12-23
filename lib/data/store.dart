@@ -14,6 +14,7 @@ import 'storage_base.dart';
 import 'todoist_api.dart';
 
 part 'store_commands.dart';
+part 'store_kept.dart';
 part 'store_queries.dart';
 part 'store_vault.dart';
 
@@ -184,23 +185,31 @@ class AppStore extends ChangeNotifier {
     final data = await api.sync(syncToken: '*');
     // Signing in again must not mix two accounts, or send one's waiting
     // changes to the other.
-    final before = isSignedIn ? user['id'] : null;
+    final before = isSignedIn || hasTodoistData ? user['id'] : null;
     final now = (data['user'] as Map?)?['id'];
     if (before != null && now != null && before != now) {
-      throw const TodoistFailure(
-        'This is a different Todoist account. Sign out first to switch.',
+      throw TodoistFailure(
+        isSignedIn
+            ? 'This is a different Todoist account. Sign out first to switch.'
+            : 'The tasks here come from a different Todoist account. Remove '
+                  'them under App settings first.',
       );
     }
     final own = isLocal ? _state : null;
     attach(api);
     _merge(data);
-    if (own != null) _carryOver(own);
+    if (own != null) {
+      _carryOver(own);
+      if ((own['left'] as Map?)?['account'] == user['id']) _sendNoted(own);
+    }
     lastSync = clock();
     _changed();
     await saveNow();
   }
 
-  Future<void> signOut() async {
+  /// Leaves the account, the sample data or the tasks kept here, and deletes
+  /// everything but the settings.
+  Future<void> clear() async {
     _syncTimer?.cancel();
     _api?.close();
     _api = null;
@@ -251,6 +260,7 @@ class AppStore extends ChangeNotifier {
           if (!isSignedIn || isLocalId(e.key)) e.key: e.value,
       },
     if (!isSignedIn) 'completed': _state['completed'],
+    'left': ?_left,
   };
 
   void importLocal(Json backup) {
@@ -261,6 +271,14 @@ class AppStore extends ChangeNotifier {
       _carryOver(backup);
       _changed();
       return;
+    }
+    if (backup['left'] case final Map left) {
+      if (hasTodoistData && _left!['account'] != left['account']) {
+        throw const FormatException(
+          'This backup holds tasks from a different Todoist account',
+        );
+      }
+      if (isLocal) _state['left'] ??= left;
     }
     for (final type in [
       ..._entityTypes,
@@ -377,6 +395,7 @@ class AppStore extends ChangeNotifier {
       _backoff = min(_backoff + 1, 6);
       _schedule(Duration(seconds: 5 * (1 << _backoff)));
     } finally {
+      if (_api == null) phase = SyncPhase.idle;
       _inFlight.clear();
       _changed();
     }
@@ -405,7 +424,8 @@ class AppStore extends ChangeNotifier {
     }
     if (tooLong.isNotEmpty) _refuseLong(tooLong);
     _inFlight.addAll(batch.map((c) => c['uuid'] as String));
-    final data = await _api!.sync(
+    final api = _api!;
+    final data = await api.sync(
       syncToken: _state['sync_token'] as String,
       commands: [
         for (final c in batch)
@@ -417,6 +437,9 @@ class AppStore extends ChangeNotifier {
           },
       ],
     );
+
+    // Signed out in the meantime.
+    if (!identical(api, _api)) return;
 
     final mapping = (data['temp_id_mapping'] as Map? ?? const {})
         .cast<String, dynamic>();
@@ -693,7 +716,13 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Recreates the entries of an account-free copy in Todoist.
+  ///
+  /// Those that came from this account are there already, so for them only
+  /// the changes are sent.
   void _carryOver(Json own) {
+    final isBack =
+        own['left'] != null && (own['left'] as Map)['account'] == user['id'];
+    bool isThere(Object? id) => isBack && id is String && !isOwnId(id);
     Iterable<Json> all(String type) =>
         ((own[type] as Map?) ?? const {}).values.map((e) => {...(e as Map)});
     int depth(Json e, Map<Object?, Json> byId) {
@@ -722,7 +751,7 @@ class AppStore extends ChangeNotifier {
       bool local = false,
     }) {
       final id = entity['id'] as String;
-      if (resolve(id) != id) return;
+      if (isThere(id) || resolve(id) != id) return;
       final temp = local && !isLocalId(id) ? '$localPrefix$id' : id;
       if (temp != id) _map('aliases')[id] = temp;
       _enqueue(command, {
@@ -738,7 +767,14 @@ class AppStore extends ChangeNotifier {
       _overlay.putIfAbsent('${e.key}', () => e.value);
     }
     _map('modules').addAll(((own['modules'] as Map?) ?? const {}).cast());
-    _map('completed').addAll(((own['completed'] as Map?) ?? const {}).cast());
+    for (final e in ((own['completed'] as Map?) ?? const {}).entries) {
+      // Opened again in Todoist, perhaps.
+      if (!_exists('items', e.key)) _map('completed')['${e.key}'] = e.value;
+    }
+    // Ids from before Todoist named an entry, still used by focus sessions.
+    if (isBack) {
+      _map('aliases').addAll(((own['aliases'] as Map?) ?? const {}).cast());
+    }
 
     final inboxes = {
       for (final p in all('projects'))
@@ -755,7 +791,10 @@ class AppStore extends ChangeNotifier {
       ], local: projectLimitReached || isLocalId(resolve('${p['parent_id']}')));
     }
     for (final s in all('sections')) {
-      if (inboxes.contains(s['project_id'])) s['project_id'] = inboxId;
+      if (inboxes.contains(s['project_id']) ||
+          !_exists('projects', s['project_id'])) {
+        s['project_id'] = inboxId;
+      }
       add('section_add', s, const [
         'name',
         'project_id',
@@ -774,11 +813,18 @@ class AppStore extends ChangeNotifier {
       ], local: filterLimitReached);
     }
     for (final t in parentsFirst('items')) {
-      if (inboxes.contains(t['project_id'])) t.remove('project_id');
-      if (t['parent_id'] != null) {
+      // A place that is gone from Todoist by now leaves the Inbox.
+      if (!_exists('sections', t['section_id'])) t.remove('section_id');
+      if (inboxes.contains(t['project_id']) ||
+          !_exists('projects', t['project_id'])) {
+        t.remove('project_id');
+      }
+      if (_exists('items', t['parent_id'])) {
         t
           ..remove('project_id')
           ..remove('section_id');
+      } else {
+        t.remove('parent_id');
       }
       add('item_add', t, const [
         'content',
@@ -795,13 +841,16 @@ class AppStore extends ChangeNotifier {
       ]);
     }
     for (final n in all('notes')) {
+      if (!_exists('items', n['item_id'])) continue;
       add('note_add', n, const ['item_id', 'content']);
     }
     for (final n in all('project_notes')) {
       if (inboxes.contains(n['project_id'])) n['project_id'] = inboxId;
+      if (!_exists('projects', n['project_id'])) continue;
       add('project_note_add', n, const ['project_id', 'content']);
     }
     for (final r in all('reminders')) {
+      if (!_exists('items', r['item_id'])) continue;
       add(
         'reminder_add',
         r,
