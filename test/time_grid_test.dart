@@ -5,18 +5,19 @@ void main() {
   // Nothing, one task, three tasks.
   int itemsOn(int page) => const [0, 1, 3][page];
 
-  test('the all-day row is gone without tasks and never too high', () {
-    expect(allDayHeight(0), 0);
+  test('without tasks only the rule of the all-day row is left', () {
+    expect(allDayHeight(0), 1.5);
     expect(allDayHeight(1), greaterThan(28));
     expect(allDayHeight(2), greaterThan(allDayHeight(1)));
     expect(allDayHeight(40), allDayHeight(50));
   });
 
   test('it opens and closes evenly with the swipe', () {
+    final none = allDayHeight(0);
     final one = allDayHeight(1);
-    expect(allDayHeightAt(0, itemsOn), 0);
-    expect(allDayHeightAt(.25, itemsOn), one / 4);
-    expect(allDayHeightAt(.5, itemsOn), one / 2);
+    expect(allDayHeightAt(0, itemsOn), none);
+    expect(allDayHeightAt(.25, itemsOn), none + (one - none) / 4);
+    expect(allDayHeightAt(.5, itemsOn), (none + one) / 2);
     expect(allDayHeightAt(1, itemsOn), one);
     expect(allDayHeightAt(1.5, itemsOn), (one + allDayHeight(3)) / 2);
     // Resting on the last page asks for no page after it.

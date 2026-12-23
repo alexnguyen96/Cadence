@@ -113,11 +113,12 @@ they count again, until the third time a date was cleared for the same task
 ### Calendar
 
 Events from calendars are filled with a pale tone of their color and have a
-solid left edge. Tasks have the same edge in their project color and no fill;
-among the hours a thin outline shows how long they take. Future repeats are
-faded and cannot be dragged. Holding picks up a task, which snaps to 15 minutes.
-Dropping a task in the all-day row removes its time. Events change length by the
-handle at their lower edge, in steps of 15 minutes; tasks have none.
+solid left edge. Tasks have the same edge in their project color and neither a
+fill nor an outline: among the hours the edge is as long as the task takes, and
+the words float beside it. Future repeats are faded and cannot be dragged.
+Holding picks up a task, which snaps to 15 minutes. Dropping a task in the
+all-day row removes its time. Events change length by the handle at their lower
+edge, in steps of 15 minutes; tasks have none.
 
 The colored edges are 3 px wide (`barWidth`) and begin exactly where the grey
 line of their day begins, among the hours and in the all-day row.
@@ -130,10 +131,12 @@ beside it where that applies, and the full day in two tones at the right, such a
 The all-day row is as high as its tasks and events, with 3 px above and below
 them. This is an exception to the 44 px minimum for touch targets, because a
 taller row leaves a gap over the rule that closes it. Without any on the page
-the row and its rule are gone. During a swipe the height follows the finger from
-one page's to the next (`allDayHeightAt`), so the rule slides up behind the days
-or back down; with Reduce Motion and on e-ink it changes at once. While a task is
-held over a page without the row, an empty one lies over the hours to drop it on.
+only this rule in `ink` is left, as the line between the days and the hours.
+During a swipe the height follows the finger from one page's to the next
+(`allDayHeightAt`), so the row slides up behind the days or back down. It lies
+over the hours, which must not move with it. With Reduce Motion the height
+changes at once. On e-ink it does too, and the hours begin below the row. While a
+task is held over a page without the row, an empty one appears to drop it on.
 
 In the list, the strip of days and the days below move together
 ([agenda.dart](../lib/ui/calendar/agenda.dart)): the strip glides freely, stops

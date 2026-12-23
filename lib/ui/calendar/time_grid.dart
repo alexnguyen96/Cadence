@@ -19,18 +19,22 @@ import 'calendar_items.dart';
 import 'event_sheet.dart';
 import '../common/paper.dart';
 
-/// The vertical position shared by all pages of the grid.
+/// The vertical position shared by all pages of the grid: how far midnight is
+/// above the line below the days.
 class TimeScroll {
   double? offset;
 }
 
 const _chipHeight = 22.0;
 const _rule = 1.5;
+const _hairline = 1.0;
 
-/// How high the all-day row is, with the rule that closes it, when its fullest
-/// day has [items]. It is gone when no day has any.
-double allDayHeight(int items) =>
-    items == 0 ? 0 : min(103, 3 + (_chipHeight + 1.5) * items + 1.5 + _rule);
+/// How high the all-day row is when its fullest day has [items], from the thin
+/// line above it to the rule that closes it. Without any only the rule is left,
+/// between the days and the hours.
+double allDayHeight(int items) => items == 0
+    ? _rule
+    : min(104, _hairline + 3 + (_chipHeight + 1.5) * items + 1.5 + _rule);
 
 /// Its height while the pages are at [page], which is between two of them
 /// during a swipe. So the row opens and closes along with the finger.
@@ -86,7 +90,10 @@ class TimeGrid extends StatefulWidget {
 class _TimeGridState extends State<TimeGrid> {
   final _gridKey = GlobalKey();
   final _viewKey = GlobalKey();
-  late final ScrollController _scroll;
+  final _hours = UniqueKey();
+
+  /// Made in the first build, because its start depends on the all-day row.
+  late final ScrollController _scroll = _openScroll();
   Timer? _clock;
   Timer? _autoScroll;
   double _velocity = 0;
@@ -107,11 +114,6 @@ class _TimeGridState extends State<TimeGrid> {
   @override
   void initState() {
     super.initState();
-    final now = widget.items.store.clock();
-    _scroll = ScrollController(
-      initialScrollOffset:
-          widget.scroll.offset ?? max(0, (now.hour - 2) * _hour),
-    )..addListener(() => widget.scroll.offset = _scroll.offset);
     _clock = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) setState(() {});
     });
@@ -155,7 +157,7 @@ class _TimeGridState extends State<TimeGrid> {
     final view = _viewKey.currentContext?.findRenderObject() as RenderBox?;
     if (view == null) return;
     final start = view.localToGlobal(Offset.zero).dy;
-    final top = start + (_itemsOn(widget.page) == 0 ? allDayHeight(1) : 0);
+    final top = start + max(_lap(context), allDayHeight(1));
     final bottom = start + view.size.height;
     _velocity = y < top + 24
         ? -7
@@ -169,7 +171,7 @@ class _TimeGridState extends State<TimeGrid> {
       _autoScroll ??= Timer.periodic(const Duration(milliseconds: 16), (_) {
         if (!_scroll.hasClients || _last == null) return;
         final next = (_scroll.offset + _velocity).clamp(
-          0.0,
+          _scroll.position.minScrollExtent,
           _scroll.position.maxScrollExtent,
         );
         if (next == _scroll.offset) return;
@@ -213,59 +215,80 @@ class _TimeGridState extends State<TimeGrid> {
     return allDayHeightAt(page, _itemsOn);
   }
 
+  /// How far the all-day row covers the hours. It lies over them, so they stay
+  /// where they are while it slides. On e-ink nothing slides, and turning a page
+  /// must not leave hours hidden behind it, so there they begin [_below] it.
+  double _lap(BuildContext context) => Paper.isOn ? 0 : _allDayHeight(context);
+  double get _below => Paper.isOn ? allDayHeight(_itemsOn(widget.page)) : 0;
+
+  /// The pages share the hour right below the days, so nothing moves up or down
+  /// from one to the next.
+  ScrollController _openScroll() {
+    final now = widget.items.store.clock();
+    final shared = widget.scroll.offset ??=
+        max(0, (now.hour - 2) * _hour) - _allDayHeight(context);
+    final scroll = ScrollController(
+      // Midnight is at zero, and the space for the all-day row above that.
+      initialScrollOffset: max(shared + _below, -_lap(context)),
+    );
+    return scroll
+      ..addListener(() => widget.scroll.offset = scroll.offset - _below);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final c = context.ink;
-    final full = allDayHeight(_itemsOn(widget.page));
+    final items = _itemsOn(widget.page);
     final one = allDayHeight(1);
     final row = _allDay(context);
     return Column(
       children: [
         widget.span > 1 ? _header(context) : _dayHeader(context),
-        Container(height: 1, color: c.line),
-        ListenableBuilder(
-          listenable: widget.pager,
-          builder: (context, _) => _AllDaySlot(
-            height: _allDayHeight(context),
-            full: full,
-            child: row,
-          ),
-        ),
         Expanded(
           child: Stack(
             children: [
               Positioned.fill(
-                child: SingleChildScrollView(
+                top: _below,
+                child: CustomScrollView(
                   key: _viewKey,
                   controller: _scroll,
-                  padding: const EdgeInsets.only(bottom: 90),
-                  child: _grid(context),
-                ),
-              ),
-              if (full == 0)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: ExcludeSemantics(
-                    child: ClipRect(
-                      child: AnimatedAlign(
-                        alignment: Alignment.bottomCenter,
-                        heightFactor: _held ? 1 : 0,
-                        duration: Motion.of(context, Motion.state),
-                        curve: Motion.curve,
-                        child: ColoredBox(
-                          color: c.canvas,
-                          child: _AllDaySlot(
-                            height: one,
-                            full: one,
-                            child: row,
-                          ),
+                  center: _hours,
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: ListenableBuilder(
+                        listenable: widget.pager,
+                        builder: (context, _) => SizedBox(
+                          height: _held
+                              ? max(_lap(context), one)
+                              : _lap(context),
                         ),
                       ),
                     ),
+                    SliverPadding(
+                      key: _hours,
+                      padding: const EdgeInsets.only(bottom: 90),
+                      sliver: SliverToBoxAdapter(child: _grid(context)),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(end: items == 0 && _held ? one : 0),
+                  duration: Motion.of(context, Motion.state),
+                  curve: Motion.curve,
+                  builder: (context, held, _) => ListenableBuilder(
+                    listenable: widget.pager,
+                    builder: (context, _) => _AllDaySlot(
+                      height: max(held, _allDayHeight(context)),
+                      full: allDayHeight(max(items, 1)),
+                      child: items == 0 && held == 0 ? null : row,
+                    ),
                   ),
                 ),
+              ),
             ],
           ),
         ),
@@ -393,7 +416,7 @@ class _TimeGridState extends State<TimeGrid> {
                       // One task high, so nothing is left below a single
                       // one. Each task ends with 1.5 px of its own.
                       constraints: BoxConstraints(
-                        minHeight: allDayHeight(1) - _rule,
+                        minHeight: allDayHeight(1) - _hairline - _rule,
                       ),
                       color: incoming.isEmpty
                           ? null
@@ -611,7 +634,8 @@ class _TimeGridState extends State<TimeGrid> {
 }
 
 /// The all-day row, cut to [height] while a swipe opens or closes it. The rule
-/// at its lower edge takes what is above along, up behind the days.
+/// at its lower edge takes what is above along, up behind the days, and ends as
+/// the line between them and the hours.
 class _AllDaySlot extends StatelessWidget {
   const _AllDaySlot({
     required this.height,
@@ -620,35 +644,72 @@ class _AllDaySlot extends StatelessWidget {
   });
   final double height;
 
-  /// What this page needs by itself. Zero when it has nothing to show.
+  /// What [child] needs with both lines.
   final double full;
+
+  /// Null when this page has nothing to show.
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ink;
+    return SizedBox(
+      height: height,
+      child: ColoredBox(
+        color: c.canvas,
+        child: Stack(
+          children: [
+            if (child != null)
+              Positioned(
+                top: _hairline + min(0, height - full),
+                left: 0,
+                right: 0,
+                height: full - _hairline - _rule,
+                child: child!,
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: _hairline,
+              child: ColoredBox(color: c.line),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: _rule,
+              child: ColoredBox(color: c.ink),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A task among the hours: a bar as long as the task takes, and its words.
+/// Nothing encloses them; the lines of the hours only stop at the words.
+class _Floating extends StatelessWidget {
+  const _Floating({required this.bar, required this.child});
+  final BorderSide bar;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    height: height,
-    child: height == 0
-        ? null
-        : Stack(
-            children: [
-              if (full > 0)
-                Positioned(
-                  top: min(0, height - full),
-                  left: 0,
-                  right: 0,
-                  height: full - _rule,
-                  child: child,
-                ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: _rule,
-                child: ColoredBox(color: context.ink.ink),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(right: 1.5, bottom: 1.5),
+    // Leaves the line of the hour the task begins with.
+    padding: const EdgeInsets.only(top: 1),
+    clipBehavior: Clip.hardEdge,
+    alignment: Alignment.topLeft,
+    decoration: BoxDecoration(border: Border(left: bar)),
+    child: ColoredBox(
+      color: context.ink.canvas,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(5, 1, 3, 1),
+        child: child,
+      ),
+    ),
   );
 }
 
@@ -715,31 +776,16 @@ class _TaskBlock extends StatelessWidget {
     final color = projectColor(context.store.project(t.projectId));
     final title = plain(t.title);
     final time = context.timeText(t);
-    final edge = BorderSide(
-      color: Paper.isOn ? color : color.withValues(alpha: .7),
-    );
     return Semantics(
       button: true,
       label: '$title, $time',
       excludeSemantics: true,
       child: GestureDetector(
         onTap: () => TaskActions.open(context, t.id),
-        child: Container(
-          margin: const EdgeInsets.only(right: 1.5, bottom: 1.5),
-          padding: const EdgeInsets.fromLTRB(5, 2, 3, 2),
-          clipBehavior: Clip.hardEdge,
-          decoration: BoxDecoration(
-            // The color of the page, so hour lines do not cross the text.
-            color: c.canvas,
-            border: Border(
-              left: BorderSide(
-                color: t.priority == 1 ? context.priorityColor(1) : color,
-                width: Paper.isOn ? 5 : barWidth,
-              ),
-              top: edge,
-              right: edge,
-              bottom: edge,
-            ),
+        child: _Floating(
+          bar: BorderSide(
+            color: t.priority == 1 ? context.priorityColor(1) : color,
+            width: Paper.isOn ? 5 : barWidth,
           ),
           child: Text.rich(
             TextSpan(
@@ -938,21 +984,14 @@ class _RepeatBlock extends StatelessWidget {
       excludeSemantics: true,
       child: GestureDetector(
         onTap: () => TaskActions.open(context, task.id),
-        child: Container(
-          margin: const EdgeInsets.only(right: 1.5, bottom: 1.5),
-          padding: const EdgeInsets.fromLTRB(4, 2, 2, 0),
-          clipBehavior: Clip.hardEdge,
-          decoration: BoxDecoration(
-            border: Border(
-              // Solid, so the line of the day does not show through.
-              left: BorderSide(
-                color: Color.alphaBlend(
-                  color.withValues(alpha: .5),
-                  context.ink.canvas,
-                ),
-                width: barWidth,
-              ),
+        child: _Floating(
+          // Solid, so the line of the day does not show through.
+          bar: BorderSide(
+            color: Color.alphaBlend(
+              color.withValues(alpha: .5),
+              context.ink.canvas,
             ),
+            width: barWidth,
           ),
           child: Text(
             plain(task.title),

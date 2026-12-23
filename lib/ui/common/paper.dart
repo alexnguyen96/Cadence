@@ -201,11 +201,11 @@ class _PlacePainter extends CustomPainter {
     if (controller.positions.length != 1) return;
     final p = controller.position;
     if (!p.hasContentDimensions || p.maxScrollExtent <= 0) return;
-    final all = p.maxScrollExtent + p.viewportDimension;
+    final all = p.extentTotal;
     final height = size.height * p.viewportDimension / all;
     // The list of all days is too long to show a place in.
     if (height < 2) return;
-    final top = size.height * p.pixels / all;
+    final top = size.height * p.extentBefore / all;
     canvas.drawRect(
       Rect.fromLTWH(size.width - 5, top, 3, height),
       Paint()..color = color,
