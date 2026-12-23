@@ -109,6 +109,14 @@ empty chip is grey and named after its property. Once typed or picked, it shows
 the value with a colored icon and a cross to clear it; dates also color their
 text. Do not repeat those values elsewhere in the sheet.
 
+Words that were understood are marked in the title, in a color for what they
+mean and on a pale tone of it: dates and lengths green, or `danger` when
+overdue, priorities in their own color, projects, sections and labels in theirs,
+and reminders, deadlines and people in the colors of `Marks`. The chip has the
+same color. This is the one place where a project color appears on text, so it
+goes through `readable`, which darkens or lightens it to a contrast of 4.5:1. On
+e-ink the words are underlined.
+
 Clearing a typed date leaves its words in the title as plain text. Written again
 they count again, until the third time a date was cleared for the same task
 (`PlainWords`).

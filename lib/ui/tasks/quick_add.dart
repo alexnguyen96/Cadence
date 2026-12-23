@@ -445,6 +445,36 @@ class _QuickAddState extends State<QuickAdd> {
 
   // --------------------------------------------------------------- build
 
+  Color _dateColor(DateTime? day) =>
+      day != null && day.isBefore(context.app.store.today)
+      ? context.ink.danger
+      : context.mark(Marks.date);
+
+  /// The color of a word that was understood, and of its chip.
+  Color _colorOf(QuickToken t) {
+    final store = context.app.store;
+    return switch (t.kind) {
+      TokenKind.date || TokenKind.duration => _dateColor(_result.date?.date),
+      TokenKind.priority => context.priorityColor(
+        int.parse(t.text[t.text.length - 1]),
+      ),
+      TokenKind.project ||
+      TokenKind.section when _result.newProject != null => namedColor(''),
+      TokenKind.project || TokenKind.section => projectColor(
+        store.project(_result.projectId ?? _projectId ?? store.inboxId),
+      ),
+      // A name with spaces stands in quotes.
+      TokenKind.label => labelColor(
+        store,
+        t.text.substring(1).replaceAll('"', ''),
+      ),
+      TokenKind.deadline => context.mark(Marks.deadline),
+      TokenKind.reminder => context.mark(Marks.reminder),
+      TokenKind.assignee => context.mark(Marks.person),
+      TokenKind.estimate || TokenKind.description => context.mark(Marks.other),
+    };
+  }
+
   /// Tokens without a chip of their own.
   static const _extras = {
     TokenKind.project: LucideIcons.hash,
@@ -508,11 +538,7 @@ class _QuickAddState extends State<QuickAdd> {
                 if (time != null) context.time(time),
                 if (minutes != null) 'for ${duration(minutes)}',
               ].join(' '),
-        color: day == null || day.isAfter(store.today)
-            ? null
-            : day.isBefore(store.today)
-            ? c.danger
-            : c.accent,
+        color: _dateColor(day),
         tintText: true,
         onClear: _clearDate,
       ),
@@ -539,6 +565,7 @@ class _QuickAddState extends State<QuickAdd> {
             '${friendlyDay(dateOnly(at), store.today)} ${context.time(at)}',
           _ => plural(r.reminders.length, 'reminder'),
         },
+        color: context.mark(Marks.reminder),
         onClear: clear(TokenKind.reminder),
       ),
       // The rest stays behind the dots until it has a value.
@@ -561,6 +588,7 @@ class _QuickAddState extends State<QuickAdd> {
           LucideIcons.target,
           _pickDeadline,
           value: 'Due by ${friendlyDay(r.deadline!, store.today)}',
+          color: context.mark(Marks.deadline),
           onClear: clear(TokenKind.deadline),
         ),
       if (r.estimate != null)
@@ -581,6 +609,7 @@ class _QuickAddState extends State<QuickAdd> {
             value: t.kind == TokenKind.description
                 ? 'Description'
                 : t.text.trim(),
+            color: _colorOf(t),
             onClear: () => _drop([t]),
           ),
       _Reach(
@@ -610,7 +639,7 @@ class _QuickAddState extends State<QuickAdd> {
     _result = _parse(_parser(store), _text.text);
     _text
       ..tokens = lines.length > 1 ? const [] : _result.tokens
-      ..highlight = c.accent;
+      ..colorOf = _colorOf;
     final suggestions = _suggestions(store);
     final project = store.project(_projectId ?? store.inboxId);
     final section = store.sectionsById[_sectionId];
@@ -843,11 +872,11 @@ class _Reach extends StatelessWidget {
   );
 }
 
-/// Colours the words the parser understood while the user types.
+/// Colors the words the parser understood while the user types.
 class _HighlightController extends TextEditingController {
   _HighlightController({super.text});
   List<QuickToken> tokens = const [];
-  Color highlight = const Color(0xFF000000);
+  Color Function(QuickToken token)? colorOf;
 
   @override
   TextSpan buildTextSpan({
@@ -860,14 +889,15 @@ class _HighlightController extends TextEditingController {
     for (final t in [...tokens]..sort((a, b) => a.start.compareTo(b.start))) {
       // The text can be one edit ahead of the last parse.
       if (t.start < at || t.end > text.length) continue;
+      final color = colorOf?.call(t) ?? context.ink.ink;
       spans
         ..add(TextSpan(text: text.substring(at, t.start)))
         ..add(
           TextSpan(
             text: text.substring(t.start, t.end),
             style: TextStyle(
-              color: highlight,
-              backgroundColor: highlight.withValues(alpha: .1),
+              color: readable(color, context.ink),
+              backgroundColor: color.withValues(alpha: Marks.tint),
               decoration: Paper.isOn ? TextDecoration.underline : null,
             ),
           ),

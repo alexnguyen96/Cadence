@@ -134,6 +134,35 @@ const accents = <String, (String, Color, Color)>{
 const _priorityLight = [0, 0xFFCF3F34, 0xFFB25C00, 0xFF2F6BD8, 0xFF74757C];
 const _priorityDark = [0, 0xFFFF7A6B, 0xFFFFA94D, 0xFF7FA9FF, 0xFF7D7D86];
 
+/// What a word means that Quick Add understood: light theme, dark theme.
+/// Priorities, projects and labels bring a color of their own.
+abstract final class Marks {
+  static const date = (0xFF2E6B45, 0xFF7FCB9A);
+  static const reminder = (0xFF7A3E86, 0xFFD59BE0);
+  static const deadline = (0xFFA8325E, 0xFFF08CB0);
+  static const person = (0xFF0B6B7F, 0xFF6CC7DA);
+  static const other = (0xFF53545B, 0xFFA6A7AE);
+
+  /// How strongly the ground behind such a word is colored.
+  static const tint = .14;
+}
+
+/// [color] as a text on a pale tone of itself, moved towards [Palette.ink] as
+/// far as it takes to read it. Many project colors are too light for text.
+Color readable(Color color, Palette c) {
+  final ground = Color.alphaBlend(
+    color.withValues(alpha: Marks.tint),
+    c.surface,
+  ).computeLuminance();
+  for (var t = 0.0; t < 1; t += .05) {
+    final text = Color.lerp(color, c.ink, t)!;
+    final a = text.computeLuminance() + .05;
+    final b = ground + .05;
+    if ((a > b ? a / b : b / a) >= 4.5) return text;
+  }
+  return c.ink;
+}
+
 /// Corners of everything that can be pressed or typed in. Cards stay square.
 abstract final class Corners {
   /// Icon buttons and text buttons.
@@ -196,6 +225,9 @@ extension InkContext on BuildContext {
   Color get quietFill => ink.ink.withValues(alpha: isDark ? .14 : .05);
   Color priorityColor(int priority) =>
       shade((isDark ? _priorityDark : _priorityLight)[priority.clamp(1, 4)]);
+
+  /// One of [Marks].
+  Color mark((int, int) pair) => shade(isDark ? pair.$2 : pair.$1);
 }
 
 /// A color the user or a service chose. E-ink shows it as black.

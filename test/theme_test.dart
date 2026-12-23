@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:cadence/core/models.dart';
 import 'package:cadence/ui/common/format.dart';
 import 'package:cadence/ui/common/theme.dart';
 import 'package:flutter/foundation.dart';
@@ -30,6 +31,37 @@ void main() {
         }
       }
       expect(contrast(c.onInk, c.ink), greaterThan(7));
+    }
+  });
+
+  test('every word Quick Add marks is readable', () {
+    for (final brightness in Brightness.values) {
+      final c = cadenceTheme(brightness).extension<Palette>()!;
+      final isDark = brightness == Brightness.dark;
+      for (final (light, dark) in const [
+        Marks.date,
+        Marks.reminder,
+        Marks.deadline,
+        Marks.person,
+        Marks.other,
+      ]) {
+        // Also used as they are, on the buttons below the text.
+        final color = Color(isDark ? dark : light);
+        expect(contrast(color, c.surface), greaterThanOrEqualTo(4.5));
+        expect(readable(color, c), color);
+      }
+      for (final e in todoistColors.entries) {
+        final color = Color(e.value);
+        final ground = Color.alphaBlend(
+          color.withValues(alpha: Marks.tint),
+          c.surface,
+        );
+        expect(
+          contrast(readable(color, c), ground),
+          greaterThanOrEqualTo(4.5),
+          reason: '${e.key}, $brightness',
+        );
+      }
     }
   });
 
