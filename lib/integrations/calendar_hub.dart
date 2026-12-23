@@ -26,7 +26,9 @@ class CalendarHub extends ChangeNotifier {
     this.openAuth,
     this.client,
   }) {
-    events.addListener(notifyListeners);
+    events
+      ..staysHere = oneWay
+      ..addListener(notifyListeners);
   }
 
   final AppStore store;
@@ -294,6 +296,17 @@ class CalendarHub extends ChangeNotifier {
     await reload();
   }
 
+  /// Whether events only travel from the calendar to the app. Edits and
+  /// deletions in the app then leave the calendar as it is.
+  bool oneWay(String id) => store.setting<bool>('one_way_$id') == true;
+
+  void setOneWay(String id, bool on) {
+    // Also for what was changed a moment ago and is still waiting.
+    if (on) events.holdBack(id);
+    store.setSetting('one_way_$id', on);
+    notifyListeners();
+  }
+
   void _setCursor(String id, String calendar, String? cursor) {
     final module = store.module('import_$id');
     store.saveModule('import_$id', {
@@ -314,6 +327,7 @@ class CalendarHub extends ChangeNotifier {
           (store.module('import_$id')['cursors'] as Map?)?[calendar.id]
               as String?;
       for (final w in events.waiting(id, calendar.id)) {
+        if (oneWay(id)) break;
         try {
           w.gone
               ? await backend.delete(w.event)
@@ -372,7 +386,8 @@ class CalendarHub extends ChangeNotifier {
   }
 
   /// Makes an event in the calendar named [name], or else in [home], and
-  /// returns the key the app keeps it under. There must be a home.
+  /// returns the key the app keeps it under. There must be a home. With
+  /// one-way sync only the app gets it.
   Future<String> addEvent(EventDraft draft, {String name = ''}) async {
     final wanted = name.trim().toLowerCase();
     final to =
@@ -380,6 +395,7 @@ class CalendarHub extends ChangeNotifier {
             .where((h) => h.calendar.name.toLowerCase() == wanted)
             .firstOrNull ??
         home!;
+    if (oneWay(to.source)) return events.addOwn(to.source, to.calendar, draft);
     final event = CalendarEvent(
       id: await _backends[to.source]!.create(to.calendar.id, draft),
       calendarId: to.calendar.id,
@@ -432,7 +448,7 @@ class CalendarHub extends ChangeNotifier {
         }
       }
     }
-    return events.erase(id);
+    return events.erase(id, own: true);
   }
 
   // ------------------------------------------------------------------ sync

@@ -26,7 +26,8 @@ class IntegrationsScreen extends StatelessWidget {
       builder: (context, _) => Screen(
         title: const TwoTone('Connected', 'apps'),
         subtitle:
-            'Changes work both ways. Under Privacy you can lock your text or '
+            'Changes work both ways, except for calendars you set to one way. '
+            'Under Privacy you can lock your text or '
             'hide titles before anything is sent.',
         children: [
           const _CalDavCard(),
@@ -128,6 +129,25 @@ class _CalendarCardState extends State<_CalendarCard> {
                   ? null
                   : (v) => _run(() => hub.setImport(widget.id, v)),
             ),
+            if (hub.imports(widget.id)) ...[
+              SwitchLine(
+                title: 'One-way sync',
+                subtitle:
+                    'Events you edit or delete in Cadence stay as they are in '
+                    '${widget.name}',
+                value: hub.oneWay(widget.id),
+                onChanged: (v) => hub.setOneWay(widget.id, v),
+              ),
+              if (app.events.hiddenCount(widget.id) case final n when n > 0)
+                PlusAction(
+                  'Bring back ${plural(n, 'deleted event')}',
+                  icon: LucideIcons.undo2,
+                  onPressed: () {
+                    app.events.bringBack(widget.id);
+                    app.bridgeSoon();
+                  },
+                ),
+            ],
             SwitchLine(
               title: 'Put my tasks in this calendar',
               subtitle: 'In a calendar of their own, named Cadence',
@@ -310,7 +330,10 @@ class _GoogleCard extends StatelessWidget {
           about: hub.isConnected('google')
               ? hub.tasksNote ??
                     (hub.systemGoogle == null
-                        ? 'Events and Google Tasks sync both ways.'
+                        ? hub.oneWay('google')
+                              ? 'Events come in one way. Google Tasks sync '
+                                    'both ways.'
+                              : 'Events and Google Tasks sync both ways.'
                         : 'Signed in through ${hub.systemGoogle} in Settings. '
                               'Google Tasks need the direct sign-in.')
               : 'Brings your events into Cadence and puts your tasks in a '
@@ -520,7 +543,9 @@ class _NotionCardState extends State<_NotionCard> {
       if (on && home != null)
         Line(
           title: 'New events go to',
-          subtitle: '${home.calendar.name}, for new rows of the kind Event',
+          subtitle: hub.oneWay(home.source)
+              ? '${home.calendar.name}, but only in Cadence with one-way sync'
+              : '${home.calendar.name}, for new rows of the kind Event',
           trailing: Icon(
             LucideIcons.chevronRight,
             size: 16,

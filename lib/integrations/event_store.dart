@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/models.dart';
 import '../data/storage_base.dart';
+import '../data/store.dart' show newUuid;
 import 'calendar_bridge.dart';
 
 /// Calendar events kept in the app. They stay after their calendar is
@@ -17,6 +18,11 @@ class EventStore extends ChangeNotifier {
 
   final Storage storage;
   final Duration saveDelay;
+
+  /// Whether changes to events of a source stay in the app instead of going to
+  /// its calendar. Such a change keeps the mark `here` for good, so it does
+  /// not go out later either.
+  bool Function(String source) staysHere = (_) => false;
 
   final _events = <String, Json>{};
   Map<DateTime, List<CalendarEvent>>? _days;
@@ -98,7 +104,8 @@ class EventStore extends ChangeNotifier {
   String sourceOf(String key) => _events[key]?['source'] ?? '';
   bool isKept(String key) => _events[key]?['kept'] == true;
 
-  int count(String source) => _of(source).length;
+  int count(String source) =>
+      _of(source).where((e) => e.value['deleted'] != true).length;
   int keptCount(String source) =>
       _of(source).where((e) => e.value['kept'] == true).length;
 
@@ -143,8 +150,12 @@ class EventStore extends ChangeNotifier {
     e
       ..addAll(next)
       ..['changed'] = changed.toList();
+    _markPlace(e);
     _changed();
   }
+
+  void _markPlace(Json e) =>
+      staysHere(e['source'] as String) ? e['here'] = true : e.remove('here');
 
   void remove(String key) {
     final e = _events[key];
@@ -153,6 +164,52 @@ class EventStore extends ChangeNotifier {
       _events.remove(key);
     } else {
       e['deleted'] = true;
+      _markPlace(e);
+    }
+    _changed();
+  }
+
+  /// Adds an event that only the app has. Returns its key.
+  String addOwn(String source, CalendarInfo calendar, EventDraft draft) {
+    final id = 'own-${newUuid()}';
+    final key = '$source/${calendar.id}/$id';
+    _events[key] = {
+      'id': id,
+      'source': source,
+      'calendar': calendar.id,
+      'calendar_name': calendar.name,
+      'color': calendar.color,
+      'title': draft.title,
+      'notes': draft.notes,
+      ..._times(draft.start, draft.end, draft.allDay),
+      'kept': true,
+      'own': true,
+    };
+    _changed();
+    return key;
+  }
+
+  static bool _isHidden(Json e) => e['deleted'] == true && e['here'] == true;
+
+  /// Events deleted in the app that their calendar still has.
+  int hiddenCount(String source) =>
+      _of(source).where((e) => _isHidden(e.value)).length;
+
+  void bringBack(String source) {
+    for (final e in _of(source)) {
+      if (!_isHidden(e.value)) continue;
+      e.value.remove('deleted');
+      if (e.value['changed'] == null) e.value.remove('here');
+    }
+    _changed();
+  }
+
+  /// Keeps changes the calendar has not seen yet in the app.
+  void holdBack(String source) {
+    for (final e in _of(source)) {
+      if (e.value['changed'] != null || e.value['deleted'] == true) {
+        e.value['here'] = true;
+      }
     }
     _changed();
   }
@@ -166,6 +223,8 @@ class EventStore extends ChangeNotifier {
   waiting(String source, String calendar) => [
     for (final e in _of(source))
       if (e.value['calendar'] == calendar &&
+          e.value['here'] != true &&
+          e.value['own'] != true &&
           (e.value['changed'] != null || e.value['deleted'] == true))
         () {
           final event = _view(e.key, e.value);
@@ -205,29 +264,31 @@ class EventStore extends ChangeNotifier {
       final key = keyOf(source, event);
       seen.add(key);
       final old = _events[key];
-      final info = {
-        'calendar_name': calendar.name,
-        'color': event.color,
-        'writable': calendar.writable && event.writable,
-      };
-      // An edit made here goes out first; the answer then settles it.
-      if (old != null && (old['changed'] != null || old['deleted'] == true)) {
-        old
-          ..addAll(info)
-          ..remove('kept');
-        continue;
-      }
+      final changed = old?['changed'] as List? ?? const [];
       final next = _events[key] = {
         'id': event.id,
         'source': source,
         'calendar': calendar.id,
-        ...info,
+        'calendar_name': calendar.name,
+        'color': event.color,
+        'writable': calendar.writable && event.writable,
         'title': event.title,
         'notes': event.notes,
         if (event.place.isNotEmpty) 'place': event.place,
         'repeating': event.isRepeating,
         ..._times(event.start, event.end, event.allDay),
+        // What was changed here stays; the rest follows the calendar.
+        for (final field in [
+          'changed',
+          'deleted',
+          'here',
+          if (changed.contains('title')) 'title',
+          if (changed.contains('notes')) 'notes',
+          if (changed.contains('time')) ...['start', 'end', 'all_day'],
+        ])
+          field: ?old?[field],
       };
+      if (next['deleted'] == true) continue;
       final twin = kept[look(next)];
       if (twin != null && twin != key) _events.remove(twin);
     }
@@ -270,11 +331,14 @@ class EventStore extends ChangeNotifier {
     _changed();
   }
 
-  /// Removes events from the app only. Returns the keys that are gone.
-  Set<String> erase(String source, {String? calendar}) {
+  /// Removes events from the app only. Those no calendar has are left, unless
+  /// [own] is set. Returns the keys that are gone.
+  Set<String> erase(String source, {String? calendar, bool own = false}) {
     final keys = {
       for (final e in _of(source))
-        if (calendar == null || e.value['calendar'] == calendar) e.key,
+        if ((calendar == null || e.value['calendar'] == calendar) &&
+            (own || e.value['own'] != true))
+          e.key,
     };
     keys.forEach(_events.remove);
     _changed();

@@ -246,6 +246,12 @@ Cadence at any time and leaves Google's copy alone.
 covers every account in the phone's settings, such as iCloud, Outlook or DAVx5,
 and works like Google Calendar.
 
+**One-way sync.** Switched on for a calendar connection, events only travel from
+the calendar to Cadence. Editing or deleting one in Cadence leaves the calendar
+as it is, also if you switch back later. Details you did not edit still follow
+the calendar, and **Bring back deleted events** shows them again. Your own tasks
+in the calendar named Cadence and Google Tasks are not affected.
+
 **Notion.** Create an internal integration at
 [notion.so/profile/integrations](https://www.notion.so/profile/integrations)
 with permission to read, insert and update content. Open the database in Notion,
@@ -257,7 +263,8 @@ choose the database and what should sync.
   apart by the **Kind** column. Changes work both ways. Repeating events get
   rows from 30 days back to 60 days ahead.
 - A new row with a date and the kind **Event** goes to the calendar chosen under
-  **New events go to**, or to the one named in its **Project** column.
+  **New events go to**, or to the one named in its **Project** column. With
+  one-way sync it stays in Cadence.
 - Switching events off leaves their rows in Notion as they are.
 
 Notion takes about three rows per second, so the first sync of a thousand events

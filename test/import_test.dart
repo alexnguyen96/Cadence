@@ -107,6 +107,87 @@ void main() {
     expect(google.alive().map((e) => e['summary']), ['Call Alex']);
   });
 
+  test('one way: the calendar never hears about changes made here', () async {
+    await hub.connectGoogle(client);
+    // Still waiting when the switch is flipped.
+    events.remove(named('Trip').key!);
+    hub.setOneWay('google', true);
+    google.putEvent('gym', 'Gym', '2026-12-23', '2026-12-24');
+    await hub.sync();
+    events.remove(named('Gym').key!);
+    edit('Call', to: 'Call Alex');
+    final before = google.requests.length;
+    await hub.sync();
+    expect(events.all.map((e) => e.title), ['Call Alex']);
+    expect(hub.dataOf('google').events, 1);
+
+    // The calendar goes on, and only what was edited here stays.
+    google
+      ..putEvent('call', 'Call', '2026-12-22T15:00:00', '2026-12-22T16:00:00')
+      ..putEvent('gym', 'Gym, late', '2026-12-23', '2026-12-24')
+      ..forgetsTokens = true;
+    await hub.sync();
+    expect(named('Call Alex').start, DateTime(2026, 12, 22, 15));
+    expect(events.all, hasLength(1));
+
+    // Going back to both ways does not send what was done before, also after
+    // a restart.
+    await events.save();
+    hub.setOneWay('google', false);
+    await hub.sync();
+    expect(
+      google.requests.skip(before).where((r) => r.method != 'GET'),
+      isEmpty,
+    );
+    expect(google.alive(), hasLength(3));
+    expect(events.hiddenCount('google'), 2);
+    events.bringBack('google');
+    expect(events.all.map((e) => e.title).toSet(), {
+      'Call Alex',
+      'Gym, late',
+      'Trip',
+    });
+    events.remove(named('Trip').key!);
+    await hub.sync();
+    expect(google.alive(), hasLength(2));
+  });
+
+  test('one way: deleted in the calendar is deleted here', () async {
+    await hub.connectGoogle(client);
+    hub.setOneWay('google', true);
+    events.remove(named('Trip').key!);
+    google
+      ..cancelEvent('trip')
+      ..cancelEvent('call');
+    await hub.sync();
+    expect(events.all, isEmpty);
+    expect(events.hiddenCount('google'), 0);
+  });
+
+  test('one way: a new event stays in the app', () async {
+    await hub.connectGoogle(client);
+    hub.setOneWay('google', true);
+    final key = await hub.addEvent((
+      title: 'Dinner',
+      start: DateTime(2026, 12, 23, 18),
+      end: DateTime(2026, 12, 23, 19),
+      allDay: false,
+      notes: '',
+    ));
+    google.forgetsTokens = true;
+    await hub.sync();
+    expect(google.alive(), hasLength(2));
+    // Editing it later, both ways, does not lose it either.
+    hub.setOneWay('google', false);
+    edit('Dinner', to: 'Supper');
+    await hub.sync();
+    expect(events.event(key)!.title, 'Supper');
+    await hub.setShown('google', 'me', false);
+    expect(events.all.single.title, 'Supper');
+    await hub.deleteData('google');
+    expect(events.all, isEmpty);
+  });
+
   test('tasks with a date appear in Google, and only once here', () async {
     await hub.connectGoogle(client);
     final id = store.addTask(content: 'Report');

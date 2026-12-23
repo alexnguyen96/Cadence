@@ -19,15 +19,20 @@ Future<void> showEvent(BuildContext context, CalendarEvent e) =>
 /// The calendar an event belongs to, also after that is disconnected.
 (String, String)? _origin(BuildContext context, CalendarEvent e) {
   final app = context.app;
+  final key = e.key;
+  if (key != null && app.events.isKept(key)) {
+    final connected = app.calendars.isConnected(app.events.sourceOf(key));
+    return (
+      app.events.calendarName(key),
+      connected ? 'Only in Cadence' : 'Kept in Cadence, not connected',
+    );
+  }
   for (final id in const ['google', 'apple']) {
     for (final c in app.calendars.calendarsOf(id)) {
       if (c.id == e.calendarId) return (c.name, c.account);
     }
   }
-  final key = e.key;
-  return key == null
-      ? null
-      : (app.events.calendarName(key), 'Kept in Cadence, not connected');
+  return key == null ? null : (app.events.calendarName(key), 'Not connected');
 }
 
 void _makeTask(BuildContext context, CalendarEvent e) {
@@ -188,13 +193,16 @@ class _EditEventState extends State<_EditEvent> {
   Future<void> _delete() async {
     final app = context.app;
     final key = widget.event.key!;
-    final connected = !app.events.isKept(key);
+    final calendar = app.events.calendarName(key);
     final ok = await confirm(
       context,
       title: 'Delete this event?',
-      body: connected
-          ? 'It is also deleted from ${app.events.calendarName(key)}.'
-          : 'It is only kept in Cadence, so this cannot be undone.',
+      body: app.events.isKept(key)
+          ? 'It is only kept in Cadence, so this cannot be undone.'
+          : app.calendars.oneWay(app.events.sourceOf(key))
+          ? 'It stays in the calendar $calendar. You can bring it back under '
+                'Settings, Connected apps.'
+          : 'It is also deleted from $calendar.',
       action: 'Delete event',
     );
     if (!ok || !mounted) return;
