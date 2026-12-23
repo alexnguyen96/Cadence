@@ -36,6 +36,12 @@ class _ShellState extends State<Shell> {
   final _visited = {0};
   late final ValueNotifier<String?> _opened;
 
+  /// Whether a sheet above the pages opened the keyboard. The pages behind it
+  /// then stay as they are, also while both slide away.
+  bool _sheetTypes = false;
+  bool _typing = false;
+  Timer? _sheetGone;
+
   /// From this width on, the tabs stand at the side.
   static const _wide = 720.0;
 
@@ -55,7 +61,26 @@ class _ShellState extends State<Shell> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final covered = ModalRoute.isCurrentOf(context) == false;
+    if (typing != _typing) {
+      _typing = typing;
+      _sheetTypes = typing && covered;
+    }
+    _sheetGone?.cancel();
+    if (!_sheetTypes || covered) return;
+    // A keyboard that is still there after this belongs to the page.
+    _sheetGone = Timer(
+      const Duration(milliseconds: 500),
+      () => setState(() => _sheetTypes = false),
+    );
+  }
+
+  @override
   void dispose() {
+    _sheetGone?.cancel();
     _opened.removeListener(_openNotice);
     HardwareKeyboard.instance.removeHandler(_key);
     super.dispose();
@@ -146,6 +171,20 @@ class _ShellState extends State<Shell> {
 
   @override
   Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: !_sheetTypes
+          ? media
+          : media.copyWith(
+              viewInsets: media.viewInsets.copyWith(bottom: 0),
+              // The keyboard also takes the space of the home bar.
+              padding: media.padding.copyWith(bottom: media.viewPadding.bottom),
+            ),
+      child: Builder(builder: _pages),
+    );
+  }
+
+  Widget _pages(BuildContext context) {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final wide = MediaQuery.sizeOf(context).width >= _wide;
     return PopScope(

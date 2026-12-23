@@ -76,7 +76,8 @@ Motion only the fill changes.
 
 One filled `BlockButton` per screen or sheet; lesser actions use `PlusAction` in
 the accent. Menus are sheets from `showActions`, not popups. Sheets open above
-the tab bar. A swipe only reveals actions, never runs one. Destructive changes
+the tab bar, and a page behind one does not make room for the sheet's keyboard
+(`Shell`). A swipe only reveals actions, never runs one. Destructive changes
 offer Undo, or ask first when Undo is impossible. The message after completing
 or deleting a task is set in a regular weight and the task's name in a heavy one.
 
