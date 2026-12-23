@@ -20,7 +20,9 @@ abstract final class TaskActions {
     if (token == null) return;
     toast(
       context,
-      '${token.message} · ${plain(task.title)}',
+      token.message,
+      name: plain(task.title),
+      detail: token.next == null ? null : 'next ${token.next}',
       action: 'Undo',
       onAction: () => store.undo(token),
     );
@@ -47,7 +49,8 @@ abstract final class TaskActions {
     final token = store.deleteTask(task.id);
     toastOn(
       messenger,
-      'Deleted · ${plain(task.title)}',
+      'Deleted',
+      name: plain(task.title),
       action: 'Undo',
       onAction: () => store.undo(token),
     );

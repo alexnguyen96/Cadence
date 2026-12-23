@@ -1142,26 +1142,51 @@ Future<String?> askText(
 void toast(
   BuildContext context,
   String message, {
+  String? name,
+  String? detail,
   String? action,
   VoidCallback? onAction,
 }) => toastOn(
   ScaffoldMessenger.of(context),
   message,
+  name: name,
+  detail: detail,
   action: action,
   onAction: onAction,
 );
 
-/// For use after an await, when the context may be gone.
+/// For use after an await, when the context may be gone. [name] follows the
+/// message in heavy letters, so it stands out from what happened to it, and
+/// [detail] comes last.
 void toastOn(
   ScaffoldMessengerState messenger,
   String message, {
+  String? name,
+  String? detail,
   String? action,
   VoidCallback? onAction,
 }) => messenger
   ..hideCurrentSnackBar()
   ..showSnackBar(
     SnackBar(
-      content: Text(message),
+      content: Text.rich(
+        TextSpan(
+          text: message,
+          // Light, so the name stands out also where all text is a step
+          // heavier. E-ink needs that step.
+          style: name == null || Paper.isOn
+              ? null
+              : const TextStyle(fontWeight: FontWeight.w400),
+          children: [
+            if (name != null)
+              TextSpan(
+                text: ' $name',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            if (detail != null) TextSpan(text: ', $detail'),
+          ],
+        ),
+      ),
       duration: const Duration(seconds: 5),
       persist: false,
       action: action == null

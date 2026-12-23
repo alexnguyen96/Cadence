@@ -266,7 +266,7 @@ void main() {
     expect(store.task(id)!.due!.day, DateTime(2027, 1, 15));
     final token = store.completeTask(id)!;
     expect(store.task(id)!.due!.day, DateTime(2027, 2, 19));
-    expect(token.message, 'Next: Fri 19 Feb');
+    expect(token.next, 'Fri 19 Feb');
     expect(store.recentlyCompleted, hasLength(1));
     await settle();
     expect(store.task(id)!.due!.day, DateTime(2027, 2, 19));

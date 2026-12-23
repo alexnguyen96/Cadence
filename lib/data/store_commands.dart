@@ -2,9 +2,12 @@ part of 'store.dart';
 
 /// Hands the caller a way back after a completion or deletion.
 class UndoToken {
-  const UndoToken._(this._uuid, this.message);
+  const UndoToken._(this._uuid, this.message, {this.next});
   final String _uuid;
   final String message;
+
+  /// The next date of a repeating task that was completed.
+  final String? next;
 }
 
 class _Snapshot {
@@ -725,9 +728,8 @@ extension StoreCommands on AppStore {
     _changed();
     return UndoToken._(
       uuid,
-      fx['due'] == null
-          ? 'Completed'
-          : 'Next: ${_short(Due.fromJson(fx['due'])!.date)}',
+      'Completed',
+      next: fx['due'] == null ? null : _short(Due.fromJson(fx['due'])!.date),
     );
   }
 
