@@ -154,8 +154,49 @@ void main() {
     });
 
     test('a dismissed token becomes text again', () {
-      final r = parser.parse('Watch friday movie', ignored: {'friday'});
+      final r = parser.parse('Watch friday movie', ignored: {'friday': 1});
       expect((r.content, r.date), ('Watch friday movie', null));
+    });
+
+    test('a dismissed date counts when it is written again', () {
+      final plain = PlainWords();
+      QuickAddResult read(String text) {
+        plain.follow(text);
+        return parser.parse(
+          text,
+          ignored: plain.counts,
+          onlyDates: plain.keepsDatesPlain ? const {'every fri'} : null,
+        );
+      }
+
+      void dismiss(QuickAddResult r) {
+        for (final t in r.tokens) {
+          plain.add(t.text);
+        }
+        plain.dateRemoved();
+      }
+
+      const text = 'Call Mum tomorrow 5pm for 45min';
+      dismiss(read(text));
+      expect(read(text).date, isNull);
+      expect(read(text).durationMinutes, isNull);
+      // Next to the words that stayed.
+      final again = read('$text tomorrow 5pm');
+      expect((again.content, again.date?.hasTime), (text, true));
+      // In place of them.
+      expect(read('Call Mum tomorrow 5p').date, isNotNull);
+      expect(read(text).date, isNotNull);
+      dismiss(read(text));
+      read('Call Mum');
+      dismiss(read(text));
+
+      // The third time is enough, except for what a button inserts.
+      read('Call Mum');
+      expect(read(text).tokens, isEmpty);
+      expect(read('Call Mum friday').date, isNull);
+      expect(read('Call Mum friday every fri').date?.recurrence, isNotNull);
+      plain.clear();
+      expect(read(text).date, isNotNull);
     });
 
     test('what a button inserts is read back and can be cut out', () {

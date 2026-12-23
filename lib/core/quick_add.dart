@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'date_parser.dart';
 import 'models.dart';
 
@@ -38,6 +40,41 @@ String cutTokens(String text, Iterable<QuickToken> tokens) {
         : head + tail;
   }
   return text;
+}
+
+/// Words the user turned back into plain text by removing what they stood for.
+///
+/// They stay plain for as long as they stand in the text. Written again they
+/// count again, until dates were removed [patience] times.
+class PlainWords {
+  static const patience = 3;
+
+  final _counts = <String, int>{};
+  int _dates = 0;
+
+  /// How many times each text stays plain, from the left.
+  Map<String, int> get counts => _counts;
+
+  /// Whether the user made clear that this task has no date in its words.
+  bool get keepsDatesPlain => _dates >= patience;
+
+  void add(String text) => _counts[text] = (_counts[text] ?? 0) + 1;
+
+  /// Counts once for each removal, also when day and time stood apart.
+  void dateRemoved() => _dates++;
+
+  /// Forgets words that are no longer in [text].
+  void follow(String text) {
+    if (_counts.isEmpty) return;
+    _counts
+      ..updateAll((word, n) => min(n, word.allMatches(text).length))
+      ..removeWhere((_, n) => n == 0);
+  }
+
+  void clear() {
+    _counts.clear();
+    _dates = 0;
+  }
 }
 
 class ReminderSpec {
@@ -103,19 +140,28 @@ class QuickAddParser {
   /// Display name to user id.
   final Map<String, String> people;
 
-  /// [ignored] holds token texts the user turned back into plain words.
+  /// [ignored] holds token texts the user turned back into plain words, and how
+  /// many of each. With [onlyDates], no other text is read as a date.
   /// [projectId] scopes section names when the text does not name a project.
   QuickAddResult parse(
     String input, {
-    Set<String> ignored = const {},
+    Map<String, int> ignored = const {},
+    Set<String>? onlyDates,
     String? projectId,
   }) {
     final tokens = <QuickToken>[];
+    final plain = {...ignored};
+    bool isPlain(String text) {
+      final left = plain[text] ?? 0;
+      if (left > 0) plain[text] = left - 1;
+      return left > 0;
+    }
+
     bool free(int start, int end) =>
         tokens.every((t) => end <= t.start || start >= t.end);
     bool add(TokenKind kind, int start, int end) {
       final text = input.substring(start, end);
-      if (ignored.contains(text) || !free(start, end)) return false;
+      if (!free(start, end) || isPlain(text)) return false;
       tokens.add(QuickToken(kind, start, end, text));
       return true;
     }
@@ -123,7 +169,7 @@ class QuickAddParser {
     // "Buy milk // the oat one"
     String? description;
     final note = RegExp(r'(?:^|\s)//\s?').firstMatch(input);
-    if (note != null && !ignored.contains('//')) {
+    if (note != null && !isPlain('//')) {
       description = input.substring(note.end).trim();
       tokens.add(
         QuickToken(
@@ -249,10 +295,15 @@ class QuickAddParser {
     }
 
     DateMatch? date;
-    final hits = [
-      for (final hit in dates.matches(input))
-        if (free(hit.start, hit.end) && !ignored.contains(hit.text)) hit,
-    ];
+    final hits = <DateMatch>[];
+    // A length that belongs to a date stays plain together with it.
+    final plainDates = <DateMatch>[];
+    for (final hit in dates.matches(input)) {
+      if (!free(hit.start, hit.end)) continue;
+      final counts =
+          (onlyDates?.contains(hit.text) ?? true) && !isPlain(hit.text);
+      (counts ? hits : plainDates).add(hit);
+    }
     if (hits.isNotEmpty) {
       var chosen = hits.last;
       final other = hits.length > 1 ? hits[hits.length - 2] : null;
@@ -276,15 +327,18 @@ class QuickAddParser {
 
     // A duration away from its date: "Write report for 45min tomorrow 9am".
     int? minutes = date?.durationMinutes;
-    if (minutes == null) {
-      final m = RegExp(
+    if (minutes == null && onlyDates == null) {
+      for (final m in RegExp(
         r'(?<=^|\s)for\s+((?:\d+\s*(?:minutes?|mins?|hours?|hrs?|m|h)\s*)+)(?=$|\s)',
         caseSensitive: false,
-      ).firstMatch(input);
-      if (m != null) {
+      ).allMatches(input)) {
         final end = m.start + m[0]!.trimRight().length;
         final value = _minutes(m[1]!);
-        if (value > 0 && add(TokenKind.duration, m.start, end)) minutes = value;
+        if (plainDates.any((d) => m.start < d.end && end > d.start)) continue;
+        if (value > 0 && add(TokenKind.duration, m.start, end)) {
+          minutes = value;
+          break;
+        }
       }
     }
 

@@ -70,8 +70,7 @@ class _QuickAddState extends State<QuickAdd> {
   final _note = TextEditingController();
   final _focus = FocusNode();
 
-  /// Words the user turned back into plain text.
-  final _ignored = <String>{};
+  final _plain = PlainWords();
 
   /// Texts that came from a button, so clearing them takes them out again.
   final _inserted = <String>{};
@@ -86,7 +85,9 @@ class _QuickAddState extends State<QuickAdd> {
   @override
   void initState() {
     super.initState();
-    _text.selection = TextSelection.collapsed(offset: _text.text.length);
+    _text
+      ..selection = TextSelection.collapsed(offset: _text.text.length)
+      ..addListener(() => _plain.follow(_text.text));
   }
 
   @override
@@ -126,7 +127,6 @@ class _QuickAddState extends State<QuickAdd> {
     } else {
       next = '${now.trimRight()}${now.trim().isEmpty ? '' : ' '}$text ';
     }
-    _ignored.remove(text);
     _inserted.add(text);
     setState(() {
       _text.value = TextEditingValue(
@@ -136,6 +136,13 @@ class _QuickAddState extends State<QuickAdd> {
     });
     _focus.requestFocus();
   }
+
+  QuickAddResult _parse(QuickAddParser parser, String text) => parser.parse(
+    text,
+    ignored: _plain.counts,
+    onlyDates: _plain.keepsDatesPlain ? _inserted : null,
+    projectId: _projectId,
+  );
 
   /// Takes tokens back. Dates and names typed by hand stay as plain words,
   /// because they may belong to the title.
@@ -148,15 +155,18 @@ class _QuickAddState extends State<QuickAdd> {
       TokenKind.assignee,
     };
     final cut = <QuickToken>[];
+    var isDate = false;
     for (final t in tokens) {
       if (t.kind == TokenKind.description) {
-        _ignored.add('//');
+        _plain.add('//');
       } else if (words.contains(t.kind) && !_inserted.contains(t.text)) {
-        _ignored.add(t.text);
+        _plain.add(t.text);
+        isDate |= t.kind == TokenKind.date;
       } else {
         cut.add(t);
       }
     }
+    if (isDate) _plain.dateRemoved();
     setState(() {
       if (cut.isEmpty) return;
       final next = cutTokens(_text.text, cut);
@@ -304,7 +314,7 @@ class _QuickAddState extends State<QuickAdd> {
     String? id;
     var title = '';
     for (final line in lines) {
-      final r = parser.parse(line, ignored: _ignored, projectId: _projectId);
+      final r = _parse(parser, line);
       if (r.content.trim().isEmpty) continue;
       // "at 5pm" on its own means 5pm on the day this sheet was opened for.
       final date = r.date;
@@ -348,7 +358,7 @@ class _QuickAddState extends State<QuickAdd> {
           : 'Added ${lines.length} tasks';
       _text.clear();
       _note.clear();
-      _ignored.clear();
+      _plain.clear();
       _inserted.clear();
     });
     _focus.requestFocus();
@@ -597,8 +607,7 @@ class _QuickAddState extends State<QuickAdd> {
     final store = context.store;
     final c = context.ink;
     final lines = _lines;
-    _result = _parser(store)
-        .parse(_text.text, ignored: _ignored, projectId: _projectId);
+    _result = _parse(_parser(store), _text.text);
     _text
       ..tokens = lines.length > 1 ? const [] : _result.tokens
       ..highlight = c.accent;
