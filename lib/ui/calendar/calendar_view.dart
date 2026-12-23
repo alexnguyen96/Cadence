@@ -350,6 +350,8 @@ class _CalendarViewState extends State<CalendarView> {
       itemBuilder: (_, page) => TimeGrid(
         first: _dateOf(page),
         span: span,
+        page: page,
+        pager: _pager!,
         items: items,
         scroll: _scroll,
         hourHeight: _store.setting<num>('calendar_hour')?.toDouble() ?? 56,

@@ -77,7 +77,8 @@ Motion only the fill changes.
 One filled `BlockButton` per screen or sheet; lesser actions use `PlusAction` in
 the accent. Menus are sheets from `showActions`, not popups. Sheets open above
 the tab bar. A swipe only reveals actions, never runs one. Destructive changes
-offer Undo, or ask first when Undo is impossible.
+offer Undo, or ask first when Undo is impossible. The message after completing
+or deleting a task is set in a regular weight and the task's name in a heavy one.
 
 ### Tab bar
 
@@ -105,22 +106,36 @@ empty chip is grey and named after its property. Once typed or picked, it shows
 the value with a colored icon and a cross to clear it; dates also color their
 text. Do not repeat those values elsewhere in the sheet.
 
+Clearing a typed date leaves its words in the title as plain text. Written again
+they count again, until the third time a date was cleared for the same task
+(`PlainWords`).
+
 ### Calendar
 
-Tasks are filled with a pale project color and a solid left edge; events from
-other calendars are outlined; future repeats are faded and cannot be dragged.
-Holding picks up a task, which snaps to 15 minutes. Dropping a task in the
-all-day row removes its time.
+Events from calendars are filled with a pale tone of their color and have a
+solid left edge. Tasks have the same edge in their project color and no fill;
+among the hours a thin outline shows how long they take. Future repeats are
+faded and cannot be dragged. Holding picks up a task, which snaps to 15 minutes.
+Dropping a task in the all-day row removes its time. Events change length by the
+handle at their lower edge, in steps of 15 minutes; tasks have none.
+
+The colored edges are 3 px wide (`barWidth`) and begin exactly where the grey
+line of their day begins, among the hours and in the all-day row.
 
 Every view names the days it shows. The day view has one line above the hours
 with the date in a circle, filled for today, "Yesterday", "Today" or "Tomorrow"
 beside it where that applies, and the full day in two tones at the right, such as
 "Wednesday 23 December". It belongs to the page, so it moves with a swipe.
 
-The all-day row is as high as its tasks, at least one, with 3 px above and below
+The all-day row is as high as its tasks and events, with 3 px above and below
 them. This is an exception to the 44 px minimum for touch targets, because a
-taller row leaves a gap over the rule that closes it. In the list, the strip of
-days and the days below move together
+taller row leaves a gap over the rule that closes it. Without any on the page
+the row and its rule are gone. During a swipe the height follows the finger from
+one page's to the next (`allDayHeightAt`), so the rule slides up behind the days
+or back down; with Reduce Motion and on e-ink it changes at once. While a task is
+held over a page without the row, an empty one lies over the hours to drop it on.
+
+In the list, the strip of days and the days below move together
 ([agenda.dart](../lib/ui/calendar/agenda.dart)): the strip glides freely, stops
 at a whole day, and its first day is the one at the top of the list. While the
 list scrolls, the strip moves on only over the last 64 px of a day. When one of

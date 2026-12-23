@@ -15,7 +15,8 @@ Not created by, affiliated with, or supported by Doist.
   board and calendar layouts, bulk edits, undo and CSV templates.
 - **Quick Add:** Todoist's typed syntax, understood on the device.
 - **Calendar:** month, week, three-day, day and list views, with drag to
-  reschedule and resize, and a tray of unscheduled tasks.
+  reschedule tasks and to change the length of events, reminders on events, and
+  a tray of unscheduled tasks.
 - **Focus:** presets, strict sessions, estimates, distractions, sounds, reports,
   goals and achievements.
 - **More:** habits, status board, priority matrix, timeline and history.
@@ -58,6 +59,7 @@ on your other devices.
 | Projects and filters above the plan limit | Device; their tasks go to the Todoist Inbox |
 | Focus sessions, estimates, habits, status, blockers, view options | Device |
 | Events brought in from calendars | Device and their calendar |
+| Reminders on events | Device |
 | Sign-ins and your privacy key | Keychain (iPhone, Mac), Keystore (Android), browser storage (web) |
 
 Without an account, everything is on the device. Use **Settings, Export a

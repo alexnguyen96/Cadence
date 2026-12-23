@@ -41,6 +41,15 @@ class CalendarItems {
         .toList();
   }
 
+  final _allDay = <DateTime, int>{};
+
+  /// How many items without a time a day has. Remembered, because a swipe asks
+  /// for it in every frame.
+  int allDayCount(DateTime day) => _allDay[day] ??=
+      eventsOn(day).where((e) => e.allDay).length +
+      tasksOn(day).where((t) => !t.due!.hasTime).length +
+      repeatsOn(day).where((t) => !t.due!.hasTime).length;
+
   List<Task> get unscheduled =>
       store.tasks
           .where((t) => t.due == null && _fits(t) && !t.isUncompletable)
@@ -100,6 +109,18 @@ class DayNumber extends StatelessWidget {
   }
 }
 
+/// The pale fill that tells an event from a task.
+Color eventFill(BuildContext context, Color color) => Paper.isOn
+    ? context.ink.tint
+    : Color.alphaBlend(
+        color.withValues(alpha: context.isDark ? .28 : .15),
+        context.ink.surface,
+      );
+
+/// Width of the colored bar at the left of everything among the hours and in
+/// the all-day row above them. It covers the line its day begins with.
+const barWidth = 3.0;
+
 /// A task as a small coloured label: month cells and the all-day row.
 class TaskChip extends StatelessWidget {
   const TaskChip(
@@ -107,13 +128,15 @@ class TaskChip extends StatelessWidget {
     super.key,
     this.repeat = false,
     this.height,
-    this.fontSize = 10,
+    this.allDay = false,
     this.onTap,
   });
   final Task task;
   final bool repeat;
   final double? height;
-  final double fontSize;
+
+  /// In the all-day row, in line with the hours below.
+  final bool allDay;
   final VoidCallback? onTap;
 
   @override
@@ -123,7 +146,7 @@ class TaskChip extends StatelessWidget {
       text: plain(task.title),
       color: color,
       height: height,
-      fontSize: fontSize,
+      allDay: allDay,
       faded: repeat,
       onTap: onTap,
     );
@@ -143,12 +166,12 @@ class EventChip extends StatelessWidget {
     this.event, {
     super.key,
     this.height,
-    this.fontSize = 10,
+    this.allDay = false,
     this.onTap,
   });
   final CalendarEvent event;
   final double? height;
-  final double fontSize;
+  final bool allDay;
   final VoidCallback? onTap;
 
   @override
@@ -156,8 +179,8 @@ class EventChip extends StatelessWidget {
     text: event.title,
     color: shade(event.color),
     height: height,
-    fontSize: fontSize,
-    outlined: true,
+    allDay: allDay,
+    filled: true,
     onTap: onTap,
   );
 }
@@ -167,16 +190,16 @@ class _Label extends StatelessWidget {
     required this.text,
     required this.color,
     this.height,
-    this.fontSize = 10,
-    this.outlined = false,
+    this.allDay = false,
+    this.filled = false,
     this.faded = false,
     this.onTap,
   });
   final String text;
   final Color color;
   final double? height;
-  final double fontSize;
-  final bool outlined;
+  final bool allDay;
+  final bool filled;
   final bool faded;
   final VoidCallback? onTap;
 
@@ -188,17 +211,21 @@ class _Label extends StatelessWidget {
     onTap: onTap,
     child: Container(
       height: height,
-      margin: const EdgeInsets.only(bottom: 1.5, left: 1, right: 1),
+      margin: allDay
+          ? const EdgeInsets.only(bottom: 1.5, right: 1.5)
+          : const EdgeInsets.only(bottom: 1.5, left: 1, right: 1),
       padding: const EdgeInsets.only(left: 3),
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
-        color: outlined || _slanted
-            ? null
-            : color.withValues(alpha: faded ? .07 : .15),
+        color: filled ? eventFill(context, color) : null,
         border: Border(
           left: BorderSide(
             color: faded && !_slanted ? color.withValues(alpha: .5) : color,
-            width: _slanted ? 1 : 2,
+            width: _slanted
+                ? 1
+                : allDay
+                ? barWidth
+                : 2,
           ),
         ),
       ),
@@ -208,7 +235,7 @@ class _Label extends StatelessWidget {
         softWrap: false,
         overflow: TextOverflow.clip,
         style: context.type.labelSmall?.copyWith(
-          fontSize: fontSize,
+          fontSize: allDay ? 11 : 10,
           height: 1.15,
           color: faded && !_slanted ? context.ink.body : context.ink.ink,
           fontStyle: _slanted ? FontStyle.italic : null,
