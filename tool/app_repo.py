@@ -34,12 +34,19 @@ def info_of(ipa):
         return plistlib.loads(archive.read(name))
 
 
-def versions_before(path):
-    """The builds already published. A first release has none."""
+def versions_before(path, site):
+    """The builds already published. A first release has none.
+
+    Their links get the repository's present name, in case it was renamed.
+    """
     if not path or not os.path.exists(path):
         return []
     with open(path, encoding="utf-8") as file:
-        return json.load(file)["apps"][0]["versions"]
+        versions = json.load(file)["apps"][0]["versions"]
+    for version in versions:
+        release = version["downloadURL"].split("/releases/download/")[1]
+        version["downloadURL"] = f"{site}/releases/download/{release}"
+    return versions
 
 
 def main():
@@ -67,7 +74,7 @@ def main():
     }
     older = [
         v
-        for v in versions_before(args.previous)
+        for v in versions_before(args.previous, site)
         if v["version"] != version["version"]
     ]
     app = {

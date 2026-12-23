@@ -127,7 +127,7 @@ as a release with an app repository. Add its address once in FlareStore, under
 **Repos, Add Repository**, and new versions show up there:
 
 ```
-https://github.com/alexnguyen96/todoing/releases/latest/download/apps.json
+https://github.com/alexnguyen96/Cadence/releases/latest/download/apps.json
 ```
 
 AltStore, SideStore, Feather and similar apps read the same address. In your own
