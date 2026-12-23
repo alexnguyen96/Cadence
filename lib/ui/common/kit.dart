@@ -1156,8 +1156,8 @@ void toast(
 );
 
 /// For use after an await, when the context may be gone. [name] follows the
-/// message in heavy letters, so it stands out from what happened to it, and
-/// [detail] comes last.
+/// message in semibold, like the label of a [PlusAction], so it stands out from
+/// what happened to it, and [detail] comes last.
 void toastOn(
   ScaffoldMessengerState messenger,
   String message, {
@@ -1181,7 +1181,7 @@ void toastOn(
             if (name != null)
               TextSpan(
                 text: ' $name',
-                style: const TextStyle(fontWeight: FontWeight.w800),
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             if (detail != null) TextSpan(text: ', $detail'),
           ],
