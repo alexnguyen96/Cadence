@@ -12,7 +12,7 @@ import '../common/kit.dart';
 import '../common/pickers.dart' show go;
 import 'privacy_screen.dart';
 import '../tasks/project_screen.dart' show pickTextFile, shareText;
-import '../shell.dart' show showIssues, signInAgain;
+import '../shell.dart' show chooseSignIn, showIssues;
 import '../common/theme.dart';
 import '../../core/device.dart';
 import '../common/paper.dart';
@@ -85,7 +85,7 @@ class SettingsScreen extends StatelessWidget {
                                 '${app.caldav.host}.'
                           : 'Your tasks are only on this $deviceName. Export a '
                                 'backup or connect a server to keep them safe.'
-                    : 'Todoist ${store.planName}, '
+                    : '${store.planName}, '
                           '${store.lastSync == null
                               ? 'not synced yet'
                               : store.phase == SyncPhase.syncing
@@ -116,7 +116,7 @@ class SettingsScreen extends StatelessWidget {
                           ? 'Sign in to Todoist'
                           : 'Move to Todoist',
                       icon: LucideIcons.logIn,
-                      onPressed: () => go(signInAgain(context)),
+                      onPressed: () => go(chooseSignIn(context)),
                     ),
                   if (store.hasTodoistData)
                     PlusAction(

@@ -586,6 +586,21 @@ Future<void> signInAgain(BuildContext context) async {
   }
 }
 
+/// Offers both ways into a Todoist account.
+Future<void> chooseSignIn(BuildContext context) =>
+    showActions(context, 'Sign in to Todoist', [
+      SheetAction(
+        'On Todoist’s own page',
+        LucideIcons.logIn,
+        () => unawaited(signInAgain(context)),
+      ),
+      SheetAction(
+        'With an API token',
+        LucideIcons.keyRound,
+        () => unawaited(signInWithToken(context)),
+      ),
+    ]);
+
 /// The way in when Todoist's login page does not work.
 Future<void> signInWithToken(BuildContext context) async {
   final app = context.app;

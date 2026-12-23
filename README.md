@@ -103,8 +103,8 @@ but not your text. The apps do neither.
 
 **Without Todoist.** Choose **Use without an account** on the first screen.
 Quick Add works the same, because it runs on the device. Connect a CalDAV server
-to have the tasks on other devices. Signing in to Todoist later moves them
-there.
+to have the tasks on other devices. Signing in to Todoist later, on its page or
+with an API token, moves them there.
 
 **Signing out of Todoist.** Your tasks stay on the device and stop syncing.
 Signing in to the same account again sends what you changed, without doubling
