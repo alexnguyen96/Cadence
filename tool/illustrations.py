@@ -220,25 +220,41 @@ def garden():
     return a
 
 
-def mark(ink=INK, paper=PAPER, red=RED, ground=PAPER, outline=False):
-    """The app icon: a list with one task done and one to go, 1024 px square.
+def mark(ground='#0D0D0F', tick='#F3F3F5', echoes=('#6C6C75', '#2B2B31'), single=False):
+    """The app icon: a tick that runs off the tile, and its fading echoes.
 
-    [paper] is the tick. Without a [ground] the drawing stands on its own. An
-    [outline] works in a single colour.
+    1024 px square, in the colors of the app's dark theme. The arms stand at 45
+    degrees and an echo lies [step] further right and down, so it shows as a band
+    along the long arm. For icons in a [single] color the echoes are translucent
+    and must not lie on each other.
     """
+    x, y, half, step, far = 446, 600, 80, 92, 1400
+    e = half / math.sqrt(2)
+    k = e * 0.5523
+
+    def band(a, b):
+        """What the tick covers on its way from [a] to [b] steps along."""
+        def corner(n):
+            u, v = x + n * step, y + n * step + e
+            # The quarter circle at the bottom, from its left end to its right.
+            r = (u - e, v), (u - e + k, v + k), (u + e - k, v + k), (u + e, v)
+            return [f'{round(q, 1)} {round(w, 1)}' for q, w in r]
+        p, q = corner(a), corner(b)
+        end = lambda n: f'{round(x + n * step + e + far, 1)} {round(y + n * step + e - far, 1)}'
+        return (f'M{p[0]}L{q[0]}C{q[1]} {q[2]} {q[3]}'
+                f'L{end(b)}L{end(a)}L{p[3]}C{p[2]} {p[1]} {p[0]}Z')
+
     a = Art(1024, 1024)
     if ground:
         a.path('M0 0L1024 0L1024 1024L0 1024Z', ground, None)
-    if outline:
-        a.oval(322, 370, 96, stroke=ink, width=40)
-        a.path('M284 374L312 402L362 346', None, ink, 34)
-    else:
-        a.oval(322, 370, 116, fill=red, stroke=None)
-        a.path('M272 374L309 411L376 336', None, paper, 46)
-    a.line('M556 370L778 370', 66, ink)
-    a.oval(322, 654, 89, stroke=ink, width=54)
-    a.line('M556 654L778 654', 66, ink)
-    return a
+    for n in range(len(echoes), 0, -1):
+        a.path(band(n - 1 if single else 0, n), echoes[n - 1], None)
+    return a.line(f'M286 440L{x} {y}L{x + far} {y - far}', 2 * half, tick)
+
+
+def small_mark(ink):
+    """The tick alone and whole, for places without a tile."""
+    return Art(1024, 1024).line('M190 530L420 760L850 330', 150, ink)
 
 
 ARTS = {'sitting': person_with_laptop, 'desk': person_at_desk, 'rocket': rocket, 'garden': garden}
@@ -283,6 +299,8 @@ def vector(art, scale):
 
 
 def icons():
+    from PIL import Image
+
     def put(path, image):
         path = f'{ROOT}/{path}'
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -294,40 +312,41 @@ def icons():
         with open(path, 'w') as f:
             f.write(text)
 
-    light = mark()
+    tile = mark()
     # iOS picks one for its light, dark and tinted home screens.
     ios = 'ios/Runner/Assets.xcassets/AppIcon.appiconset'
-    put(f'{ios}/light.png', render(light, 1024).convert('RGB'))
-    put(f'{ios}/dark.png', render(mark('#F3F3F5', '#161619', '#E48A7E', '#161619'), 1024).convert('RGB'))
-    put(f'{ios}/tinted.png', render(mark('#FFFFFF', '#000000', '#FFFFFF', '#000000'), 1024).convert('RGB'))
+    put(f'{ios}/light.png', render(tile, 1024).convert('RGB'))
+    put(f'{ios}/dark.png', render(tile, 1024).convert('RGB'))
+    # Pure greys: iOS colors the tinted one itself, and e-ink shows them best.
+    plain = ('#000000', '#FFFFFF', ('#777777', '#333333'))
+    put(f'{ios}/tinted.png', render(mark(*plain), 1024).convert('RGB'))
 
     for size in (16, 32, 64, 128, 256, 512, 1024):
-        full = rounded(render(light, 1024, .86), 100 / 1024, 185 / 1024)
+        full = rounded(render(tile, 1024, 824 / 1024), 100 / 1024, 185 / 1024)
         put(f'macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_{size}.png',
-            full.resize((size, size)))
+            full.resize((size, size), Image.LANCZOS))
 
-    # Black and white, so it is sharp on e-ink.
-    plain = mark('#000000', '#FFFFFF', '#000000', None)
     res = 'android/app/src/main/res'
-    single = mark('#000000', None, None, None, outline=True)
-    write(f'{res}/drawable/ic_launcher_foreground.xml', vector(plain, .78))
-    write(f'{res}/drawable/ic_launcher_monochrome.xml', vector(single, .78))
+    single = mark(None, '#000000', ('#80000000', '#40000000'), single=True)
+    # Launchers show the middle 72 of the 108 dp.
+    write(f'{res}/drawable/ic_launcher_foreground.xml', vector(mark(None, *plain[1:]), .667))
+    write(f'{res}/drawable/ic_launcher_monochrome.xml', vector(single, .667))
     # Android shows only the outline of notification icons.
-    write(f'{res}/drawable/ic_notice.xml', vector(single, 1.45).replace('108dp', '24dp'))
+    write(f'{res}/drawable/ic_notice.xml', vector(small_mark('#000000'), 1).replace('108dp', '24dp'))
     write(f'{res}/mipmap-anydpi-v26/ic_launcher.xml',
           '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-          '    <background android:drawable="@android:color/white" />\n'
+          '    <background android:drawable="@android:color/black" />\n'
           '    <foreground android:drawable="@drawable/ic_launcher_foreground" />\n'
           '    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />\n'
           '</adaptive-icon>\n')
-    white = mark('#000000', '#FFFFFF', '#000000', '#FFFFFF')
     for name, size in (('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), ('xxxhdpi', 192)):
-        put(f'{res}/mipmap-{name}/ic_launcher.png', rounded(render(white, size * 4), .04, .2).resize((size, size)))
+        put(f'{res}/mipmap-{name}/ic_launcher.png',
+            rounded(render(mark(*plain), size * 4), .04, .2).resize((size, size), Image.LANCZOS))
 
     for size in (192, 512):
-        put(f'web/icons/Icon-{size}.png', rounded(render(light, size), 0, .22))
-        put(f'web/icons/Icon-maskable-{size}.png', render(light, size, .84).convert('RGB'))
-    put('web/favicon.png', render(mark(ground=None), 64, 1.3))
+        put(f'web/icons/Icon-{size}.png', rounded(render(tile, size), 0, .22))
+        put(f'web/icons/Icon-maskable-{size}.png', render(tile, size).convert('RGB'))
+    put('web/favicon.png', rounded(render(tile, 64), 0, .22))
 
 
 if __name__ == '__main__':
