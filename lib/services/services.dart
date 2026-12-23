@@ -45,6 +45,7 @@ class Services {
     notifier = Notifier(
       store,
       focus,
+      events,
       onOpen: (payload) => opened.value = payload,
     );
   }

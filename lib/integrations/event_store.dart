@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../core/models.dart';
+import '../core/quick_add.dart' show ReminderSpec;
 import '../data/storage_base.dart';
 import '../data/store.dart' show newUuid;
 import 'calendar_bridge.dart';
@@ -25,6 +26,11 @@ class EventStore extends ChangeNotifier {
   bool Function(String source) staysHere = (_) => false;
 
   final _events = <String, Json>{};
+
+  /// Reminders under the key of their event: minutes before it, or a moment.
+  /// They stay on the device. An event that is only shown is copied along with
+  /// its reminders, so they also ring before its calendar was read.
+  final _reminders = <String, Json>{};
   Map<DateTime, List<CalendarEvent>>? _days;
   Timer? _timer;
 
@@ -37,6 +43,11 @@ class EventStore extends ChangeNotifier {
         final data = (jsonDecode(text) as Map).cast<String, dynamic>();
         for (final e in (data['events'] as Map).entries) {
           _events['${e.key}'] = {...(e.value as Map).cast<String, dynamic>()};
+        }
+        for (final r in (data['reminders'] as Map? ?? const {}).entries) {
+          _reminders['${r.key}'] = {
+            ...(r.value as Map).cast<String, dynamic>(),
+          };
         }
       } catch (_) {
         await storage.write('$_file-damaged', text);
@@ -56,7 +67,10 @@ class EventStore extends ChangeNotifier {
 
   Future<void> save() {
     _timer?.cancel();
-    return storage.write(_file, jsonEncode({'version': 1, 'events': _events}));
+    return storage.write(
+      _file,
+      jsonEncode({'version': 1, 'events': _events, 'reminders': _reminders}),
+    );
   }
 
   @override
@@ -70,7 +84,7 @@ class EventStore extends ChangeNotifier {
   static String keyOf(String source, CalendarEvent e) =>
       '$source/${e.calendarId}/${e.id}';
 
-  CalendarEvent _view(String key, Json e) => CalendarEvent(
+  CalendarEvent _view(String? key, Json e) => CalendarEvent(
     key: key,
     id: e['id'] as String,
     calendarId: e['calendar'] as String,
@@ -162,6 +176,7 @@ class EventStore extends ChangeNotifier {
     if (e == null) return;
     if (e['kept'] == true) {
       _events.remove(key);
+      _reminders.remove(key);
     } else {
       e['deleted'] = true;
       _markPlace(e);
@@ -187,6 +202,113 @@ class EventStore extends ChangeNotifier {
     };
     _changed();
     return key;
+  }
+
+  // ------------------------------------------------------------- reminders
+
+  static Object _code(ReminderSpec r) => r.minutes ?? isoDateTime(r.at!);
+
+  static List<ReminderSpec> _specs(Json? entry) => [
+    for (final r in entry?['list'] as List? ?? const [])
+      r is num
+          ? ReminderSpec.before(r.toInt())
+          : ReminderSpec.at(DateTime.parse('$r')),
+  ];
+
+  static Json _copy(CalendarEvent e) => {
+    'id': e.id,
+    'calendar': e.calendarId,
+    'title': e.title,
+    'notes': e.notes,
+    'place': e.place,
+    'color': e.color,
+    'repeating': e.isRepeating,
+    ..._times(e.start, e.end, e.allDay),
+  };
+
+  /// When a reminder rings. An event that takes all day counts from nine in
+  /// the morning.
+  static DateTime ringAt(ReminderSpec r, CalendarEvent e) =>
+      r.at ??
+      (e.allDay
+          ? DateTime(e.start.year, e.start.month, e.start.day, 9, -r.minutes!)
+          : e.start.subtract(Duration(minutes: r.minutes!)));
+
+  List<ReminderSpec> remindersOf(String key) => _specs(_reminders[key]);
+
+  /// Adds a reminder to an event, which may also be one that is only shown.
+  void addReminder(String key, CalendarEvent event, ReminderSpec reminder) {
+    final entry = _reminders[key] ??= {
+      'list': <dynamic>[],
+      if (!_events.containsKey(key)) 'event': _copy(event),
+    };
+    final list = entry['list'] as List;
+    if (list.contains(_code(reminder))) return;
+    list.add(_code(reminder));
+    _changed();
+  }
+
+  void removeReminder(String key, ReminderSpec reminder) {
+    final list = _reminders[key]?['list'] as List?;
+    if (list == null || !list.remove(_code(reminder))) return;
+    if (list.isEmpty) _reminders.remove(key);
+    _changed();
+  }
+
+  /// The event behind a reminder as it is now, unless it is gone.
+  CalendarEvent? remindedEvent(String key) {
+    if (_events.containsKey(key)) return event(key);
+    final copy = _reminders[key]?['event'] as Map?;
+    return copy == null ? null : _view(null, copy.cast());
+  }
+
+  Iterable<({String key, CalendarEvent event, List<ReminderSpec> reminders})>
+  get reminded sync* {
+    for (final r in _reminders.entries) {
+      final event = remindedEvent(r.key);
+      if (event == null) continue;
+      yield (key: r.key, event: event, reminders: _specs(r.value));
+    }
+  }
+
+  /// Takes over changes of events that are only shown, as far as they have
+  /// reminders. [shown] is everything [calendars] have between [from] and [to].
+  /// Reminders of events that are not shown any more keep quiet.
+  void follow(
+    String source, [
+    Iterable<CalendarEvent> shown = const [],
+    Set<String> calendars = const {},
+    DateTime? from,
+    DateTime? to,
+  ]) {
+    final entries = [
+      for (final r in _reminders.entries)
+        if (r.key.startsWith('$source/') && !_events.containsKey(r.key)) r,
+    ];
+    if (entries.isEmpty) return;
+    final now = {for (final e in shown) keyOf(source, e): e};
+    var changed = false;
+    for (final MapEntry(:key, value: entry) in entries) {
+      final old = (entry['event'] as Map?)?.cast<String, dynamic>();
+      final next = switch (now[key]) {
+        final event? => _copy(event),
+        _
+            when old == null ||
+                !calendars.contains(old['calendar']) ||
+                _inside(old, from, to) =>
+          null,
+        _ => old,
+      };
+      if (mapEquals(old, next)) continue;
+      next == null ? entry.remove('event') : entry['event'] = next;
+      changed = true;
+    }
+    if (changed) _changed();
+  }
+
+  void _passOn(String from, String? to) {
+    final entry = _reminders.remove(from);
+    if (entry != null && to != null) _reminders[to] ??= entry;
   }
 
   static bool _isHidden(Json e) => e['deleted'] == true && e['here'] == true;
@@ -244,6 +366,7 @@ class EventStore extends ChangeNotifier {
     if (e == null) return;
     if (e['deleted'] == true || drop) {
       _events.remove(key);
+      if (e['deleted'] == true) _reminders.remove(key);
     } else if (sent == null || sent == _view(key, e).draft) {
       e.remove('changed');
     }
@@ -253,6 +376,7 @@ class EventStore extends ChangeNotifier {
   /// Takes over what a calendar reported.
   void merge(String source, CalendarInfo calendar, EventPull pull) {
     final seen = <String>{};
+    final fresh = <String, String>{};
     // The same account can come back under other ids, through iOS or directly.
     String look(Json e) => '${e['title']}|${e['start']}|${e['end']}';
     final kept = {
@@ -263,6 +387,8 @@ class EventStore extends ChangeNotifier {
     for (final event in pull.events) {
       final key = keyOf(source, event);
       seen.add(key);
+      // The event itself is here now.
+      _reminders[key]?.remove('event');
       final old = _events[key];
       final changed = old?['changed'] as List? ?? const [];
       final next = _events[key] = {
@@ -289,8 +415,12 @@ class EventStore extends ChangeNotifier {
           field: ?old?[field],
       };
       if (next['deleted'] == true) continue;
+      if (old == null) fresh[look(next)] = key;
       final twin = kept[look(next)];
-      if (twin != null && twin != key) _events.remove(twin);
+      if (twin != null && twin != key) {
+        _events.remove(twin);
+        _passOn(twin, key);
+      }
     }
     final gone = {
       for (final e in _of(source))
@@ -302,7 +432,10 @@ class EventStore extends ChangeNotifier {
           e.key,
     };
     if (seen.isEmpty && gone.isEmpty) return;
-    gone.forEach(_events.remove);
+    for (final key in gone) {
+      // iCloud can give an event another id after its first sync.
+      _passOn(key, fresh[look(_events.remove(key)!)]);
+    }
     _changed();
   }
 
@@ -326,13 +459,14 @@ class EventStore extends ChangeNotifier {
   }
 
   void clear() {
-    if (_events.isEmpty) return;
+    if (_events.isEmpty && _reminders.isEmpty) return;
     _events.clear();
+    _reminders.clear();
     _changed();
   }
 
-  /// Removes events from the app only. Those no calendar has are left, unless
-  /// [own] is set. Returns the keys that are gone.
+  /// Removes events from the app only. Those no calendar has are left, and so
+  /// are reminders, unless [own] is set. Returns the keys that are gone.
   Set<String> erase(String source, {String? calendar, bool own = false}) {
     final keys = {
       for (final e in _of(source))
@@ -341,6 +475,7 @@ class EventStore extends ChangeNotifier {
           e.key,
     };
     keys.forEach(_events.remove);
+    if (own) _reminders.removeWhere((key, _) => key.startsWith('$source/'));
     _changed();
     return keys;
   }

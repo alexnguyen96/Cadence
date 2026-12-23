@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/device.dart';
 import '../../core/models.dart';
+import '../../core/quick_add.dart' show ReminderSpec;
 import '../../integrations/calendar_bridge.dart';
 import '../common/app_scope.dart';
 import '../common/format.dart';
 import '../common/kit.dart';
+import '../common/pickers.dart';
 import '../common/theme.dart';
 import 'calendar_items.dart' show eventTime;
 
@@ -73,6 +76,89 @@ class _Origin extends StatelessWidget {
   }
 }
 
+/// The reminders of an event. They belong to this device, so they are kept at
+/// once and also for calendars that cannot be changed.
+class _Reminders extends StatelessWidget {
+  const _Reminders(this.event);
+  final CalendarEvent event;
+
+  /// An event without a time counts from nine in the morning.
+  String _before(BuildContext context, int minutes) {
+    if (!event.allDay) return reminderText(minutes);
+    final nine = context.time(DateTime(2000, 1, 1, 9));
+    return switch (minutes) {
+      0 => 'On the day at $nine',
+      1440 => 'The day before at $nine',
+      _ => '${duration(minutes)} before $nine on the day',
+    };
+  }
+
+  String _text(BuildContext context, ReminderSpec r) => r.at == null
+      ? _before(context, r.minutes!)
+      : '${friendlyDay(dateOnly(r.at!), context.store.today)} '
+            '${context.time(r.at!)}';
+
+  Future<void> _add(BuildContext context, String key) {
+    final app = context.app;
+    void add(ReminderSpec r) {
+      app.events.addReminder(key, event, r);
+      go(app.notifier.requestPermission());
+    }
+
+    return showActions(context, 'Remind me', [
+      for (final m in event.allDay ? const [0, 1440] : reminderChoices)
+        SheetAction(
+          _before(context, m),
+          LucideIcons.bell,
+          () => add(ReminderSpec.before(m)),
+        ),
+      SheetAction('At a date and time', LucideIcons.calendarClock, () async {
+        final at = await pickReminderTime(context);
+        if (at != null) add(ReminderSpec.at(at));
+      }),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Device.hasNotices) return const SizedBox.shrink();
+    final app = context.app;
+    return ListenableBuilder(
+      listenable: app.calendars,
+      builder: (context, _) {
+        final key = app.calendars.keyOf(event);
+        if (key == null) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final r in app.events.remindersOf(key))
+              Line(
+                title: _text(context, r),
+                subtitle: 'On this $deviceName',
+                icon: LucideIcons.bell,
+                trailing: QuietIcon(
+                  LucideIcons.x,
+                  label: 'Remove reminder',
+                  size: 16,
+                  color: context.ink.body,
+                  onPressed: () => app.events.removeReminder(key, r),
+                ),
+              ),
+            Line(
+              title: 'Add a reminder',
+              subtitle: event.isRepeating
+                  ? 'For this one only, not its repeats'
+                  : null,
+              icon: LucideIcons.bell,
+              onTap: () => _add(context, key),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _ReadEvent extends StatelessWidget {
   const _ReadEvent(this.event);
   final CalendarEvent event;
@@ -86,6 +172,7 @@ class _ReadEvent extends StatelessWidget {
         subtitle: friendlyDay(dateOnly(event.start), context.store.today),
         icon: LucideIcons.clock,
       ),
+      _Reminders(event),
       _Origin(event),
       if (event.notes.isNotEmpty)
         Padding(
@@ -255,6 +342,7 @@ class _EditEventState extends State<_EditEvent> {
             style: context.type.bodySmall,
           ),
         ),
+      _Reminders(widget.event),
       _Origin(widget.event),
       TextField(
         controller: _notes,

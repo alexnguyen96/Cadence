@@ -8,14 +8,17 @@ import 'package:timezone/timezone.dart' as tz;
 import '../core/device.dart';
 import '../data/store.dart';
 import '../focus/focus_controller.dart';
+import '../integrations/event_store.dart';
 import 'notice_plan.dart';
 
-/// Keeps the system's pending notifications in line with tasks, habits and focus.
+/// Keeps the system's pending notifications in line with tasks, events, habits
+/// and focus.
 class Notifier {
-  Notifier(this.store, this.focus, {required this.onOpen});
+  Notifier(this.store, this.focus, this.events, {required this.onOpen});
 
   final AppStore store;
   final FocusController focus;
+  final EventStore events;
   final void Function(String payload) onOpen;
 
   static const _location = MethodChannel('cadence/location');
@@ -53,6 +56,7 @@ class Notifier {
       onOpen(launch?.notificationResponse?.payload ?? '');
     }
     store.addListener(_changed);
+    events.addListener(_changed);
     _changed();
   }
 
@@ -86,7 +90,7 @@ class Notifier {
   }
 
   Future<void> _apply() async {
-    final plan = planNotices(store, focus);
+    final plan = planNotices(store, focus, events);
     final hide = store.setting<bool>('hide_notices') == true;
     final places = [
       for (final r in store.reminders)
@@ -138,7 +142,7 @@ class Notifier {
           macOS: details,
           android: AndroidNotificationDetails(
             n.payload == 'focus' ? 'focus' : 'tasks',
-            n.payload == 'focus' ? 'Focus rounds' : 'Tasks and habits',
+            n.payload == 'focus' ? 'Focus rounds' : 'Tasks, events and habits',
             importance: Importance.high,
             priority: Priority.high,
             category: n.payload == 'focus'
@@ -182,5 +186,6 @@ class Notifier {
   void dispose() {
     _debounce?.cancel();
     store.removeListener(_changed);
+    events.removeListener(_changed);
   }
 }

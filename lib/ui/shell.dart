@@ -10,6 +10,7 @@ import '../data/todoist_api.dart';
 import 'common/app_scope.dart';
 import 'tasks/browse_screen.dart';
 import 'calendar/calendar_view.dart';
+import 'calendar/event_sheet.dart';
 import 'focus/focus_screen.dart';
 import 'common/format.dart';
 import 'focus/habits_screen.dart';
@@ -68,6 +69,10 @@ class _ShellState extends State<Shell> {
       _select(2);
     } else if (payload.startsWith('task:')) {
       unawaited(TaskActions.open(context, payload.substring(5)));
+    } else if (payload.startsWith('event:')) {
+      _select(1);
+      final event = context.app.events.remindedEvent(payload.substring(6));
+      if (event != null) unawaited(showEvent(context, event));
     } else if (payload == 'habits') {
       _select(3);
       // The tab may be built for the first time in this frame.

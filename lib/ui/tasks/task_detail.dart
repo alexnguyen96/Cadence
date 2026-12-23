@@ -546,10 +546,7 @@ String _reminderText(BuildContext context, Reminder r) => switch (r.type) {
     '${r.raw['loc_trigger'] == 'on_leave' ? 'Leaving' : 'Arriving at'} ${r.raw['name'] ?? 'a place'}',
   'absolute' when r.due != null =>
     '${friendlyDay(r.due!.day, context.store.today)} ${context.time(r.due!.date)}',
-  _ =>
-    r.minuteOffset == 0
-        ? 'When it starts'
-        : '${duration(r.minuteOffset)} before',
+  _ => reminderText(r.minuteOffset),
 };
 
 Future<void> addReminderFlow(BuildContext context, Task t) {
@@ -562,26 +559,15 @@ Future<void> addReminderFlow(BuildContext context, Task t) {
   final timed = t.due?.hasTime == true;
   return showActions(context, 'Remind me', [
     if (timed)
-      for (final m in const [0, 10, 30, 60, 1440])
+      for (final m in reminderChoices)
         SheetAction(
-          m == 0
-              ? 'When it starts'
-              : m == 1440
-              ? '1 day before'
-              : '${duration(m)} before',
+          reminderText(m),
           LucideIcons.bell,
           () => add(ReminderSpec.before(m)),
         ),
     SheetAction('At a date and time', LucideIcons.calendarClock, () async {
-      final messenger = ScaffoldMessenger.of(context);
-      final choice = await pickDue(context);
-      final match = choice?.match;
-      if (match == null) return;
-      if (!match.hasTime) {
-        toastOn(messenger, 'Choose a time for the reminder');
-        return;
-      }
-      add(ReminderSpec.at(match.date!));
+      final at = await pickReminderTime(context);
+      if (at != null) add(ReminderSpec.at(at));
     }),
     SheetAction(
       'At a place',

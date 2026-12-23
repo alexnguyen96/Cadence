@@ -2,6 +2,7 @@ import '../core/models.dart';
 import '../data/store.dart';
 import '../focus/focus_controller.dart';
 import '../focus/habits.dart';
+import '../integrations/event_store.dart';
 
 class Notice {
   const Notice({
@@ -17,7 +18,7 @@ class Notice {
   final String title;
   final String body;
 
-  /// `focus`, `habits`, `today` or `task:id`.
+  /// `focus`, `habits`, `today`, `task:id` or `event:key`.
   final String payload;
   final bool inForeground;
 
@@ -40,8 +41,19 @@ int _noticeId(String key) {
 String clockText(int minutes) =>
     '${minutes ~/ 60}:${(minutes % 60).toString().padLeft(2, '0')}';
 
+String _startsIn(Duration time) => switch (time.inMinutes) {
+  <= 0 => 'Starts now',
+  < 120 && final minutes => 'Starts in $minutes min',
+  < 2880 && final minutes => 'Starts in ${(minutes / 60).round()} hours',
+  final minutes => 'Starts in ${(minutes / 1440).round()} days',
+};
+
 /// The soonest notifications to hand to iOS.
-List<Notice> planNotices(AppStore store, FocusController focus) {
+List<Notice> planNotices(
+  AppStore store,
+  FocusController focus, [
+  EventStore? events,
+]) {
   final now = store.clock();
   final out = <Notice>[];
   void add(
@@ -98,11 +110,32 @@ List<Notice> planNotices(AppStore store, FocusController focus) {
         hide ? 'Task reminder' : t.title,
         due == null || !due.hasTime
             ? (hide ? null : store.project(t.projectId)?.name) ?? 'Reminder'
-            : due.date.isAfter(at)
-            ? 'Starts in ${due.date.difference(at).inMinutes} min'
-            : 'Starts now',
+            : _startsIn(due.date.difference(at)),
         'task:${t.id}',
       );
+    }
+  }
+
+  // Events stay on the device after signing out, but are not shown then.
+  if (events != null && store.mode != 'signed_out') {
+    for (final (:key, :event, :reminders) in events.reminded) {
+      for (final at in {
+        for (final r in reminders) EventStore.ringAt(r, event),
+      }) {
+        add(
+          'event$key${at.millisecondsSinceEpoch}',
+          at,
+          hide ? 'Event reminder' : event.title,
+          !event.allDay
+              ? _startsIn(event.start.difference(at))
+              : switch (daysBetween(dateOnly(at), event.start)) {
+                  <= 0 => 'Today',
+                  1 => 'Tomorrow',
+                  final days => 'In $days days',
+                },
+          'event:$key',
+        );
+      }
     }
   }
 

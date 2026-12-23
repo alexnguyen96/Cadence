@@ -605,3 +605,21 @@ Future<String?> pickColor(BuildContext context, String value) =>
 
 /// Runs [action] when the returned future is not awaited by the caller.
 void go(Future<void> action) => unawaited(action);
+
+/// How long before its start a timed task or event reminds.
+const reminderChoices = [0, 10, 30, 60, 1440];
+String reminderText(int minutes) => switch (minutes) {
+  0 => 'When it starts',
+  1440 => '1 day before',
+  _ => '${duration(minutes)} before',
+};
+
+/// Asks when a reminder should ring. Null without a day and a time.
+Future<DateTime?> pickReminderTime(BuildContext context) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final match = (await pickDue(context))?.match;
+  if (match == null) return null;
+  if (match.hasTime) return match.date;
+  toastOn(messenger, 'Choose a time for the reminder');
+  return null;
+}

@@ -151,7 +151,9 @@ class CalendarHub extends ChangeNotifier {
     if (backend != null) CalendarBridge(store, backend).disconnect();
     _calendars.remove(id);
     _errors.remove(id);
-    events.keep(id);
+    events
+      ..keep(id)
+      ..follow(id);
     store.saveModule('import_$id', <String, dynamic>{});
     if (id == 'google') {
       final session = _googleTasks?.session;
@@ -233,6 +235,18 @@ class CalendarHub extends ChangeNotifier {
           : a.start.compareTo(b.start),
     );
 
+  /// What the reminders of an event are kept under, also when it is only shown.
+  /// Null while its calendar is not known.
+  String? keyOf(CalendarEvent e) {
+    if (e.key != null) return e.key;
+    for (final MapEntry(key: source, value: list) in _calendars.entries) {
+      if (list.any((c) => c.id == e.calendarId)) {
+        return EventStore.keyOf(source, e);
+      }
+    }
+    return null;
+  }
+
   /// Loads events for a visible range, with a margin so paging feels instant.
   void ensure(DateTime from, DateTime to) {
     if (_backends.isEmpty) return;
@@ -261,13 +275,23 @@ class CalendarHub extends ChangeNotifier {
       if (imports(e.key)) continue;
       final mirror = CalendarBridge(store, e.value).targetCalendar;
       // Mirrored tasks are already on screen as tasks.
-      final ids = shownIn(e.key).where((c) => c != mirror);
-      if (ids.isEmpty) continue;
+      final ids = {
+        for (final c in shownIn(e.key))
+          if (c != mirror) c,
+      };
+      if (ids.isEmpty) {
+        events.follow(e.key);
+        continue;
+      }
       try {
-        for (final event in await e.value.events(from, to, ids)) {
+        final found = await e.value.events(from, to, ids);
+        for (final event in found) {
           for (final day in event.days) {
             (next[day] ??= []).add(event);
           }
+        }
+        if (_backends[e.key] == e.value) {
+          events.follow(e.key, found, ids, from, to);
         }
         _errors.remove(e.key);
       } catch (error) {

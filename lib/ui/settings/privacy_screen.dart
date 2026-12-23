@@ -290,7 +290,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
           toggle(
             'hide_notices',
             'Hide titles in notifications',
-            'The lock screen only says that a task is due',
+            'The lock screen only says that a task or event is due',
           ),
         if (Device.asksAboutBackups)
           SwitchLine(
