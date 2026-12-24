@@ -99,6 +99,12 @@ none picked yet. The bulk actions at the bottom stay disabled until one is, and
 closing a sheet without a choice keeps the tasks selected. Sub-tasks go along
 with a selected parent.
 
+### Marks of services
+
+Where a service is chosen or connected, its own mark stands in place of an icon
+(`Brand`, [assets/brands](../assets/brands)), in its own color and always beside
+its name. A server of the user's own has an ordinary icon.
+
 ### Tab bar
 
 The hairline above the tabs rises over the add button in one smooth curve

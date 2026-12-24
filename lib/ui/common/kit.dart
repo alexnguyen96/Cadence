@@ -102,8 +102,17 @@ class LineCard extends StatelessWidget {
 }
 
 class IconTile extends StatelessWidget {
-  const IconTile(this.icon, {super.key, this.color, this.size = 36});
+  const IconTile(
+    this.icon, {
+    super.key,
+    this.color,
+    this.size = 36,
+    this.brand,
+  });
   final IconData icon;
+
+  /// The mark of a service instead of [icon].
+  final Brand? brand;
   final Color? color;
   final double size;
 
@@ -115,7 +124,9 @@ class IconTile extends StatelessWidget {
       color: context.ink.tint,
       borderRadius: Corners.small,
     ),
-    child: Icon(icon, size: size * .5, color: color ?? context.ink.ink),
+    alignment: Alignment.center,
+    child:
+        brand ?? Icon(icon, size: size * .5, color: color ?? context.ink.ink),
   );
 }
 
@@ -1032,9 +1043,13 @@ class SheetAction {
     this.selected = false,
     this.detail,
     this.color,
+    this.brand,
   });
   final String label;
   final IconData icon;
+
+  /// The mark of a service instead of [icon].
+  final Brand? brand;
   final VoidCallback? run;
   final bool danger;
   final bool selected;
@@ -1059,6 +1074,7 @@ Future<void> showActions(
             title: a.label,
             subtitle: a.detail,
             icon: a.icon,
+            leading: a.brand,
             iconColor: a.color,
             danger: a.danger,
             trailing: a.selected

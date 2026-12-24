@@ -7,6 +7,7 @@ import '../../integrations/google_calendar.dart';
 import '../../integrations/notion.dart';
 import '../../services/secrets.dart';
 import '../common/app_scope.dart';
+import '../common/art.dart';
 import 'caldav_connect.dart';
 import '../common/format.dart';
 import '../common/kit.dart';
@@ -41,6 +42,7 @@ class IntegrationsScreen extends StatelessWidget {
                   'Every account in the settings of this $deviceName, such as '
                   '${Device.isAndroid ? 'Google, Outlook and DAVx5' : 'iCloud and Outlook'}.',
               connect: app.calendars.connectDevice,
+              brand: Device.isAndroid ? null : const Brand('apple'),
             ),
             const Gap(14),
           ],
@@ -59,12 +61,14 @@ class _CalendarCard extends StatefulWidget {
     required this.connect,
     this.action = 'Connect',
     this.extra,
+    this.brand,
   });
   final String id;
   final String name;
   final String about;
   final Future<void> Function() connect;
   final String action;
+  final Brand? brand;
 
   /// Shown under the button while it is not connected.
   final Widget? extra;
@@ -102,7 +106,12 @@ class _CalendarCardState extends State<_CalendarCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _CardTitle(LucideIcons.calendarDays, widget.name, on),
+          _CardTitle(
+            LucideIcons.calendarDays,
+            widget.name,
+            on,
+            brand: widget.brand,
+          ),
           const Gap(6),
           Text(widget.about, style: context.type.bodySmall),
           if (error != null) _ErrorText(error),
@@ -327,6 +336,7 @@ class _GoogleCard extends StatelessWidget {
         _CalendarCard(
           id: 'google',
           name: 'Google Calendar',
+          brand: const Brand('googlecalendar'),
           about: hub.isConnected('google')
               ? hub.tasksNote ??
                     (hub.systemGoogle == null
@@ -403,6 +413,7 @@ class _CalDavCard extends StatelessWidget {
             LucideIcons.server,
             link.isActive ? link.name : 'Nextcloud, Tasks.org, CalDAV',
             link.isActive,
+            brand: link.isActive ? Brand.of(link.name) : null,
           ),
           const Gap(6),
           Text(
@@ -587,7 +598,12 @@ class _NotionCardState extends State<_NotionCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _CardTitle(LucideIcons.database, 'Notion', notion.isActive),
+          _CardTitle(
+            LucideIcons.database,
+            'Notion',
+            notion.isActive,
+            brand: const Brand('notion'),
+          ),
           const Gap(6),
           Text(
             notion.isActive
@@ -662,15 +678,16 @@ class _NotionCardState extends State<_NotionCard> {
 }
 
 class _CardTitle extends StatelessWidget {
-  const _CardTitle(this.icon, this.name, this.on);
+  const _CardTitle(this.icon, this.name, this.on, {this.brand});
   final IconData icon;
+  final Brand? brand;
   final String name;
   final bool on;
 
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      IconTile(icon),
+      IconTile(icon, brand: brand),
       const SizedBox(width: 12),
       Expanded(child: Text(name, style: context.type.titleMedium)),
       if (on)

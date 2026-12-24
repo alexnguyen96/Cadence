@@ -49,6 +49,7 @@ flutter:
           weight: 700
   assets:
     - assets/art/
+    - assets/brands/
     - assets/sounds/soft_kalimba/
     - assets/sounds/neon_pulse/
     - assets/sounds/orbit_bloom/

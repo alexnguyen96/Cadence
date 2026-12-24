@@ -8,6 +8,7 @@ import '../../integrations/caldav.dart';
 import '../../integrations/calendar_hub.dart' show CalendarHub;
 import '../../integrations/integration_exception.dart';
 import '../common/app_scope.dart';
+import '../common/art.dart';
 import '../common/kit.dart';
 import '../common/theme.dart';
 
@@ -46,12 +47,14 @@ Future<void> connectCalDav(BuildContext context) async {
       LucideIcons.cloud,
       () => next = () => _nextcloud(context),
       detail: 'Sign in on your own server',
+      brand: Brand.of('Nextcloud'),
     ),
     for (final (name, url, note) in _services)
       SheetAction(
         name,
         LucideIcons.server,
         () => next = () => _account(context, name: name, url: url, note: note),
+        brand: Brand.of(name),
       ),
     SheetAction(
       'Another CalDAV server',

@@ -24,6 +24,73 @@ class Art extends StatelessWidget {
   );
 }
 
+/// The mark of a service from assets/brands. Its name stands beside it, so
+/// screen readers skip it.
+class Brand extends StatelessWidget {
+  const Brand(this.id, {super.key, this.size = 19});
+  final String id;
+  final double size;
+
+  /// By the names connections are saved with.
+  static const _ids = {
+    'Nextcloud': 'nextcloud',
+    'Tasks.org': 'tasksorg',
+    'mailbox.org': 'mailbox',
+    'Posteo': 'posteo',
+    'Fastmail': 'fastmail',
+    'Infomaniak': 'infomaniak',
+    'Vikunja Cloud': 'vikunja',
+  };
+
+  /// Null for a service without a mark here, such as a server of one's own.
+  static Brand? of(String name) => switch (_ids[name]) {
+    null => null,
+    final id => Brand(id),
+  };
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: SvgPicture(
+      SvgAssetLoader(
+        'assets/brands/$id.svg',
+        colorMapper: _BrandColors(context.ink, context.isDark),
+      ),
+      width: size,
+      height: size,
+    ),
+  );
+}
+
+@immutable
+class _BrandColors extends ColorMapper {
+  const _BrandColors(this.c, this.dark);
+  final Palette c;
+  final bool dark;
+
+  @override
+  Color substitute(
+    String? id,
+    String elementName,
+    String attributeName,
+    Color color,
+  ) => switch (color.toARGB32()) {
+    0xFFFFFFFF => Paper.isOn ? c.canvas : color,
+    // Small parts that would run into the rest without colors.
+    0xFFE68245 || 0xFFFFC107 when Paper.isOn => c.line,
+    _ when Paper.isOn => c.ink,
+    0xFF000000 || 0xFF333E48 => c.ink,
+    // Hardly visible on white.
+    0xFFABE659 when !dark => const Color(0xFF6BA32A),
+    _ => color,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is _BrandColors && other.dark == dark && other.c.ink == c.ink;
+  @override
+  int get hashCode => Object.hash(dark, c.ink);
+}
+
 @immutable
 class _Colors extends ColorMapper {
   const _Colors(this.c, this.dark);
