@@ -132,4 +132,51 @@ void main() {
       ]);
     },
   );
+
+  test('projects get their place in Todoist, with what is inside', () async {
+    final todoist = FakeTodoist(maxProjects: 9);
+    var now = DateTime(2026, 12, 23, 9);
+    final store = AppStore(
+      storage: MemoryStorage(),
+      clock: () => now,
+      autoSync: false,
+      saveDelay: Duration.zero,
+    );
+    await store.load();
+    await store.signIn(TodoistApi('t', client: todoist.client));
+    final a = store.addProject(name: 'a');
+    store.addProject(name: 'b', parentId: a);
+    store.addProject(name: 'c');
+    store.addProject(name: 'd');
+    String id(String name) =>
+        store.projects.firstWhere((p) => p.name == name).id;
+    Future<String> tree() async {
+      now = now.add(const Duration(minutes: 1));
+      await store.sync();
+      expect(store.issues, isEmpty);
+      return [
+        for (final (:project, :depth, isParent: _) in store.openProjectTree)
+          '${'.' * depth}${project.name}',
+      ].join(' ');
+    }
+
+    expect(await tree(), 'a .b c d');
+    todoist.log.clear();
+    store.placeProject(id('d'), after: id('a'));
+    expect(await tree(), 'a .b d c');
+    expect(todoist.log.map((c) => c['type']), ['project_update']);
+
+    store.placeProject(id('a'), parent: id('c'));
+    expect(await tree(), 'd c .a ..b');
+    store.placeProject(id('d'), parent: id('c'), after: id('a'));
+    expect(await tree(), 'c .a ..b .d');
+    store.updateProject(id('a'), {'is_collapsed': true});
+    expect(await tree(), 'c .a .d');
+    store.placeProject(id('b'));
+    expect(await tree(), 'b c .a .d');
+
+    // The same after everything is fetched again.
+    await store.sync(full: true);
+    expect(await tree(), 'b c .a .d');
+  });
 }

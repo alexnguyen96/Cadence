@@ -164,6 +164,8 @@ extension StoreKept on AppStore {
           }
         }
         if (theirs() == null) continue;
+        // First, because an order key counts where the entry is.
+        if (parts.contains('place')) _sendPlace(type, id, mine);
         final fields = parts.difference(const {
           'delete',
           'close',
@@ -178,7 +180,6 @@ extension StoreKept on AppStore {
             for (final f in fields) f: mine[f],
           });
         }
-        if (parts.contains('place')) _sendPlace(type, id, mine);
         if (parts.contains('order')) {
           final key = type == 'sections' ? 'section_order' : 'child_order';
           order.add({'id': id, key: mine[key]});

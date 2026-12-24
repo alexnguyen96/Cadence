@@ -203,6 +203,10 @@ class Project {
       (raw['child_order'] as num?)?.toInt() ??
       (raw['default_order'] as num?)?.toInt() ??
       0;
+  String get orderKey => raw['order_key'] as String? ?? '';
+
+  /// Whether the projects inside are folded away in the list of projects.
+  bool get isCollapsed => raw['is_collapsed'] == true;
   String? get workspaceId => raw['workspace_id']?.toString();
   bool get isLocalOnly => isLocalId(id);
 }

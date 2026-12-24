@@ -744,8 +744,11 @@ class AppStore extends ChangeNotifier {
       final byId = {for (final e in all(type)) e['id']: e};
       return byId.values.toList()..sort((a, b) {
         final level = depth(a, byId).compareTo(depth(b, byId));
+        String key(Json e) => e['order_key'] as String? ?? '';
         int order(Json e) => (e['child_order'] as num?)?.toInt() ?? 0;
-        return level != 0 ? level : order(a).compareTo(order(b));
+        return level != 0
+            ? level
+            : StoreQueries.compareOrder(key(a), key(b), order(a), order(b));
       });
     }
 

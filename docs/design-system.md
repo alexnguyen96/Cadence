@@ -85,6 +85,13 @@ or deleting a task is set in a regular weight and the task's name in semibold,
 like the label of a `PlusAction`. A message with a name stays on one line: a long
 name ends in an ellipsis, and what follows it stays readable.
 
+### Lists that can be arranged
+
+Holding a row picks it up. A project takes the ones inside it along, which are
+folded away meanwhile, and moving it 24 px to the side puts it one level in or
+out (`dropInTree`). What can be folded has a chevron, up while it is open and
+down while it is folded, with a spoken label.
+
 ### Tab bar
 
 The hairline above the tabs rises over the add button in one smooth curve

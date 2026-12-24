@@ -10,6 +10,7 @@ import 'history_screen.dart';
 import '../common/kit.dart';
 import '../common/pickers.dart';
 import '../focus/planning_screens.dart';
+import 'project_list.dart';
 import 'project_screen.dart';
 import '../focus/reports_screen.dart';
 import 'search_screen.dart';
@@ -69,6 +70,18 @@ class BrowseScreen extends StatelessWidget {
           onPressed: () => push(context, const SettingsScreen()),
         ),
       ],
+      // Below the children.
+      slivers: [
+        const SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: Screen.side),
+          sliver: ProjectSliver(),
+        ),
+        if (store.archivedProjects.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: Screen.side),
+            sliver: SliverToBoxAdapter(child: _archived(context)),
+          ),
+      ],
       children: [
         _InboxCard(store.inboxId),
         const Gap(8),
@@ -106,31 +119,24 @@ class BrowseScreen extends StatelessWidget {
             onPressed: () => editProject(context),
           ),
         ),
-        for (final (:project, :depth) in store.projectTree)
-          Line(
-            title: project.name,
-            subtitle: project.isLocalOnly ? 'On this $deviceName' : null,
-            icon: project.isShared ? LucideIcons.users : LucideIcons.hash,
-            iconColor: projectColor(project),
-            indent: depth * 20,
-            trailing: CountText(store.openCount(project.id)),
-            onTap: () => push(context, ProjectScreen(project.id)),
-          ),
-        if (store.archivedProjects.isNotEmpty)
-          PlusAction(
-            plural(store.archivedProjects.length, 'archived project'),
-            icon: LucideIcons.archive,
-            onPressed: () => showActions(context, 'Archived projects', [
-              for (final p in store.archivedProjects)
-                SheetAction(
-                  p.name,
-                  LucideIcons.undo2,
-                  () => store.archiveProject(p.id, archived: false),
-                  detail: 'Tap to restore',
-                ),
-            ]),
-          ),
       ],
+    );
+  }
+
+  static Widget _archived(BuildContext context) {
+    final store = context.store;
+    return PlusAction(
+      plural(store.archivedProjects.length, 'archived project'),
+      icon: LucideIcons.archive,
+      onPressed: () => showActions(context, 'Archived projects', [
+        for (final p in store.archivedProjects)
+          SheetAction(
+            p.name,
+            LucideIcons.undo2,
+            () => store.archiveProject(p.id, archived: false),
+            detail: 'Tap to restore',
+          ),
+      ]),
     );
   }
 

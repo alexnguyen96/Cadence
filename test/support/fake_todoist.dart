@@ -248,11 +248,19 @@ class FakeTodoist {
             403,
           );
         }
-        create('projects', args);
+        create('projects', {
+          'order_key': 'b${_ids.toString().padLeft(2, '0')}',
+          ...args,
+        });
       case 'section_add':
         create('sections', args);
       case 'project_update':
         put('projects', {...entities['projects']![id]!, ...args});
+      case 'project_move':
+        put('projects', {
+          ...entities['projects']![id]!,
+          'parent_id': args['parent_id'],
+        });
       case 'project_delete' || 'project_archive':
         put('projects', {...entities['projects']![id]!, 'is_deleted': true});
         for (final i in entities['items']!.values.toList()) {

@@ -898,18 +898,32 @@ extension StoreCommands on AppStore {
     _changed();
   }
 
-  void reorderProjects(List<String> ids) {
-    final cloud = ids.where((id) => !isLocalId(id)).toList();
-    final entries = [
-      for (final (i, id) in ids.indexed) {'id': id, 'child_order': i + 1},
+  /// Puts a project inside [parent], or at the top level, right behind
+  /// [after] or, without it, first.
+  void placeProject(String id, {String? parent, String? after}) {
+    final moved = project(id);
+    if (moved == null) return;
+    // As they are shown: a project whose parent is missing is at the top.
+    final siblings = [
+      for (final p in projects)
+        if (!p.isInbox &&
+            p.workspaceId == null &&
+            p.id != moved.id &&
+            project(p.parentId)?.id == parent)
+          p,
     ];
-    _apply({
-      'type': 'project_reorder',
-      'args': <String, dynamic>{'projects': entries},
-    });
-    if (cloud.isNotEmpty) {
-      _enqueue('project_reorder', {
-        'projects': entries.where((e) => cloud.contains(e['id'])).toList(),
+    final at = siblings.indexWhere((p) => p.id == after) + 1;
+    siblings.insert(at, moved);
+    if (project(moved.parentId)?.id != parent) {
+      _enqueue('project_move', {'id': moved.id, 'parent_id': parent});
+    }
+    final keys = [
+      for (final p in siblings) p.orderKey.isEmpty ? null : p.orderKey,
+    ];
+    for (final e in orderKeysFor(keys, at).entries) {
+      _enqueue('project_update', {
+        'id': siblings[e.key].id,
+        'order_key': e.value,
       });
     }
     _changed();

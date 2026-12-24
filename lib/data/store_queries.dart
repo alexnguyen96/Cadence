@@ -101,7 +101,11 @@ extension StoreQueries on AppStore {
   List<Project> get projects => _memo('projects', () {
     final all = [for (final p in _map('projects').values) Project(p as Json)]
       ..removeWhere((p) => p.isArchived)
-      ..sort((a, b) => a.order.compareTo(b.order));
+      ..sort(
+        (a, b) => a.isInbox != b.isInbox
+            ? (a.isInbox ? -1 : 1)
+            : compareOrder(a.orderKey, b.orderKey, a.order, b.order),
+      );
     return all;
   });
   List<Project> get archivedProjects => [
@@ -134,6 +138,20 @@ extension StoreQueries on AppStore {
         }
         return out;
       });
+
+  /// [projectTree] without what is inside folded projects.
+  List<({Project project, int depth, bool isParent})> get openProjectTree {
+    final tree = projectTree;
+    final out = <({Project project, int depth, bool isParent})>[];
+    var folded = 99;
+    for (final (i, (:project, :depth)) in tree.indexed) {
+      if (depth > folded) continue;
+      final isParent = i + 1 < tree.length && tree[i + 1].depth > depth;
+      out.add((project: project, depth: depth, isParent: isParent));
+      folded = project.isCollapsed ? depth : 99;
+    }
+    return out;
+  }
 
   List<Section> get _sections => _memo(
     'sections',
@@ -211,17 +229,14 @@ extension StoreQueries on AppStore {
 
   // ----------------------------------------------------------------- lists
 
-  static int compareManual(Task a, Task b) {
-    if (a.orderKey.isNotEmpty && b.orderKey.isNotEmpty) {
-      final c = a.orderKey.compareTo(b.orderKey);
-      if (c != 0) return c;
-    } else {
-      // Entries without a key are new or local and go last.
-      if (a.orderKey.isNotEmpty != b.orderKey.isNotEmpty) {
-        return a.orderKey.isEmpty ? 1 : -1;
-      }
-    }
-    return a.childOrder.compareTo(b.childOrder);
+  static int compareManual(Task a, Task b) =>
+      compareOrder(a.orderKey, b.orderKey, a.childOrder, b.childOrder);
+
+  /// By order key, then what has none yet, because it is new, by its number.
+  static int compareOrder(String keyA, String keyB, int a, int b) {
+    if (keyA.isEmpty != keyB.isEmpty) return keyA.isEmpty ? 1 : -1;
+    final c = keyA.compareTo(keyB);
+    return c != 0 ? c : a.compareTo(b);
   }
 
   Map<String?, List<Task>> get _children => _memo('children', () {
