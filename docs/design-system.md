@@ -82,7 +82,8 @@ the tab bar, and a page behind one does not make room for the sheet's keyboard
 (`Shell`). A swipe only reveals actions, never runs one. Destructive changes
 offer Undo, or ask first when Undo is impossible. The message after completing
 or deleting a task is set in a regular weight and the task's name in semibold,
-like the label of a `PlusAction`.
+like the label of a `PlusAction`. A message with a name stays on one line: a long
+name ends in an ellipsis, and what follows it stays readable.
 
 ### Tab bar
 

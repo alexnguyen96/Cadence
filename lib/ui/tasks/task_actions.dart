@@ -116,7 +116,7 @@ abstract final class TaskActions {
     } else if (active.isPaused) {
       focus.resume();
     }
-    toastOn(messenger, 'Focusing on ${plain(task.title)}');
+    toastOn(messenger, 'Focusing on', name: plain(task.title));
   }
 
   static Future<void> open(BuildContext context, String id) =>

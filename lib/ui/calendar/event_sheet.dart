@@ -49,7 +49,7 @@ void _makeTask(BuildContext context, CalendarEvent e) {
     minutes: e.allDay ? null : e.end.difference(e.start).inMinutes,
   );
   Navigator.of(context).pop();
-  toastOn(messenger, 'Added ${e.title}');
+  toastOn(messenger, 'Added', name: e.title);
 }
 
 class _Origin extends StatelessWidget {

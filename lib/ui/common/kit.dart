@@ -1157,7 +1157,7 @@ void toast(
 
 /// For use after an await, when the context may be gone. [name] follows the
 /// message in semibold, like the label of a [PlusAction], so it stands out from
-/// what happened to it, and [detail] comes last.
+/// what happened to it, and [detail] comes last. All of this stays on one line.
 void toastOn(
   ScaffoldMessengerState messenger,
   String message, {
@@ -1169,24 +1169,9 @@ void toastOn(
   ..hideCurrentSnackBar()
   ..showSnackBar(
     SnackBar(
-      content: Text.rich(
-        TextSpan(
-          text: message,
-          // Light, so the name stands out also where all text is a step
-          // heavier. E-ink needs that step.
-          style: name == null || Paper.isOn
-              ? null
-              : const TextStyle(fontWeight: FontWeight.w400),
-          children: [
-            if (name != null)
-              TextSpan(
-                text: ' $name',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            if (detail != null) TextSpan(text: ', $detail'),
-          ],
-        ),
-      ),
+      content: name == null
+          ? Text(message)
+          : _NamedMessage(message, name, detail),
       duration: const Duration(seconds: 5),
       persist: false,
       action: action == null
@@ -1195,6 +1180,57 @@ void toastOn(
     ),
     snackBarAnimationStyle: Paper.isOn ? AnimationStyle.noAnimation : null,
   );
+
+/// "Completed Call the bank, next Fri 25 Dec" on one line. A long name ends in
+/// an ellipsis, so the detail behind it stays readable.
+class _NamedMessage extends StatelessWidget {
+  const _NamedMessage(this.message, this.name, this.detail);
+  final String message;
+  final String name;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    // Light, so the name stands out also where all text is a step heavier.
+    // E-ink needs that step.
+    final style = Paper.isOn
+        ? null
+        : const TextStyle(fontWeight: FontWeight.w400);
+    final what = Text.rich(
+      TextSpan(
+        text: '$message ',
+        style: style,
+        children: [
+          TextSpan(
+            text: name.replaceAll(RegExp(r'\s+'), ' '),
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    if (detail == null) return what;
+    return MergeSemantics(
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
+          children: [
+            Flexible(child: what),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: box.maxWidth * .6),
+              child: Text(
+                ', $detail',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 Future<T?> push<T>(BuildContext context, Widget page) =>
     Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => page));
