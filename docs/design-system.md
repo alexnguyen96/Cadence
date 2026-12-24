@@ -128,10 +128,16 @@ they count again, until the third time a date was cleared for the same task
 Events from calendars are filled with a pale tone of their color and have a
 solid left edge. Tasks have the same edge in their project color and neither a
 fill nor an outline: among the hours the edge is as long as the task takes, and
-the words float beside the middle of it. Future repeats are faded and cannot be dragged.
-Holding picks up a task, which snaps to 15 minutes. Dropping a task in the
-all-day row removes its time. Events change length by the handle at their lower
-edge, in steps of 15 minutes; tasks have none.
+the words float beside the middle of it. Future repeats are faded and cannot be
+dragged. Holding picks up a task, which snaps to 15 minutes. Dropping a task in
+the all-day row removes its time. Events change length by the handle at their
+lower edge, in steps of 15 minutes; tasks have none.
+
+Tasks at the same time stand side by side while each has 36 px. With less they
+become one edge with their number, as long as the longest of them (`stackDay`),
+and a tap lists them. The edge has the project's color when they share one, that
+of priority 1 when one of them has it, and `ink` otherwise. Tasks that only
+overlap may be two in a narrow day before this happens. Events never join.
 
 The colored edges are 3 px wide (`barWidth`) and begin exactly where the grey
 line of their day begins, among the hours and in the all-day row.

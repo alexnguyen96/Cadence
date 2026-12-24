@@ -5,6 +5,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/day_layout.dart';
 import '../../core/models.dart';
@@ -14,6 +15,7 @@ import '../common/format.dart';
 import '../common/kit.dart';
 import '../common/pickers.dart';
 import '../tasks/task_actions.dart';
+import '../tasks/task_row.dart';
 import '../common/theme.dart';
 import 'calendar_items.dart';
 import 'event_sheet.dart';
@@ -51,6 +53,9 @@ double allDayHeightAt(double page, int Function(int page) itemsOn) {
 /// uneven end stays as it is until then.
 int pulledEnd(int start, int end, double by) =>
     (end + (by / 15).round() * 15).clamp(min(end, start + 15), 1440);
+
+/// Tasks side by side need this much width each to show a word.
+const _taskWidth = 36.0;
 
 typedef AddAt = void Function(DateTime at, bool timed);
 
@@ -558,13 +563,25 @@ class _TimeGridState extends State<TimeGrid> {
               },
             ),
           ),
-          for (final p in layoutDay(spans))
+          for (final p in stackDay(
+            spans,
+            room: max(1, box.maxWidth ~/ _taskWidth),
+            canStack: (item) => item is! CalendarEvent,
+          ))
             Positioned(
               top: p.start / 60 * _hour,
               height: (p.end - p.start) / 60 * _hour,
               left: box.maxWidth * p.lane / p.lanes,
               width: box.maxWidth / p.lanes,
-              child: switch (p.item) {
+              child: switch (p.item.length > 1 ? p.item : p.item.single) {
+                final List<Object> several => _StackBlock(
+                  several,
+                  day: day,
+                  width: box.maxWidth / p.lanes,
+                  onOpenDay: widget.span > 1
+                      ? () => widget.onOpenDay(day)
+                      : null,
+                ),
                 final Task t => _TaskBlock(
                   key: ValueKey(t.id),
                   task: t,
@@ -716,6 +733,111 @@ class _Floating extends StatelessWidget {
 class _Repeat {
   const _Repeat(this.task);
   final Task task;
+}
+
+/// Tasks that have no room side by side: one bar and how many they are. A tap
+/// lists them.
+class _StackBlock extends StatelessWidget {
+  const _StackBlock(
+    this.items, {
+    required this.day,
+    required this.width,
+    required this.onOpenDay,
+  });
+
+  /// Each a [Task] or a [_Repeat].
+  final List<Object> items;
+  final DateTime day;
+  final double width;
+
+  /// Null in the day view.
+  final VoidCallback? onOpenDay;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ink;
+    final store = context.store;
+    final tasks = items.whereType<Task>().toList();
+    final repeats = [for (final r in items.whereType<_Repeat>()) r.task];
+    final all = [...tasks, ...repeats];
+    // One color only when it is true for each of them.
+    final colors = {
+      for (final t in all) projectColor(store.project(t.projectId)),
+    };
+    final color = tasks.any((t) => t.priority == 1)
+        ? context.priorityColor(1)
+        : colors.length == 1
+        ? colors.single
+        : c.ink;
+    final count = plural(all.length, 'task');
+    return Semantics(
+      button: true,
+      label: '$count: ${[for (final t in all) plain(t.title)].join(', ')}',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _open(context, tasks, repeats),
+        child: _Floating(
+          bar: BorderSide(
+            color: tasks.isEmpty
+                ? Color.alphaBlend(color.withValues(alpha: .5), c.canvas)
+                : color,
+            width: Paper.isOn && tasks.isNotEmpty ? 5 : barWidth,
+          ),
+          child: Text(
+            width < 64 ? '${all.length}' : count,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.clip,
+            style: context.type.labelSmall?.copyWith(
+              fontSize: width < 64 ? 14 : 11.5,
+              height: 1.2,
+              color: tasks.isEmpty ? c.body : c.ink,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _open(BuildContext context, List<Task> tasks, List<Task> repeats) => go(
+    showSheet<void>(context, (sheet) {
+      // Read again, so a task that was finished or moved here is gone.
+      final store = sheet.store;
+      final left = [
+        for (final t in tasks)
+          if (store.task(t.id) case final Task now
+              when now.due?.day == t.due!.day)
+            now,
+      ];
+      return SheetBody(
+        title: plural(left.length + repeats.length, 'task'),
+        second: friendlyDay(day, store.today),
+        footer: onOpenDay == null
+            ? null
+            : BlockButton(
+                'Open this day',
+                quiet: true,
+                onPressed: () {
+                  Navigator.of(sheet).pop();
+                  onOpenDay!();
+                },
+              ),
+        children: [
+          for (final t in left) TaskRow(t, key: ValueKey(t.id)),
+          for (final t in repeats)
+            Line(
+              title: plain(t.title),
+              subtitle: 'Repeats ${t.due!.string}',
+              icon: LucideIcons.repeat,
+              quiet: true,
+              onTap: () => TaskActions.open(sheet, t.id),
+            ),
+        ],
+      );
+    }),
+  );
 }
 
 class _HourPainter extends CustomPainter {

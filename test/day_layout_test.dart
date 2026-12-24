@@ -25,6 +25,49 @@ void main() {
     );
   });
 
+  test('tasks without room become one with their number', () {
+    // Names in capitals are events, which stay on their own.
+    List<String> stacks(int room, List<(String, int, int)> items) => [
+      for (final p in stackDay(
+        [for (final (name, start, end) in items) DaySpan(name, start, end)],
+        room: room,
+        canStack: (name) => name == name.toLowerCase(),
+      ))
+        '${p.item.join()} ${p.start}-${p.end} ${p.lane}/${p.lanes}',
+    ];
+    final six = [for (final n in 'abcdef'.split('')) (n, 600, 630)];
+    expect(stacks(1, six), ['abcdef 600-630 0/1']);
+    expect(stacks(3, six), ['abcdef 600-630 0/1']);
+    expect(stacks(6, six), hasLength(6));
+    // What fits beside them is not touched.
+    expect(stacks(1, [...six, ('g', 700, 730)]), [
+      'abcdef 600-630 0/1',
+      'g 700-730 0/1',
+    ]);
+    // The bar is as long as the longest.
+    expect(stacks(1, [('a', 600, 630), ('b', 600, 700)]), ['ba 600-700 0/1']);
+    // At different times two may share a narrow day, but not three.
+    final apart = [('a', 540, 1020), ('b', 600, 630), ('c', 720, 750)];
+    expect(stacks(1, apart), [
+      'a 540-1020 0/2',
+      'b 600-630 1/2',
+      'c 720-750 1/2',
+    ]);
+    expect(stacks(1, [('a', 540, 700), ('b', 600, 660), ('c', 615, 690)]), [
+      'a 540-700 0/2',
+      'bc 600-690 1/2',
+    ]);
+    expect(stacks(1, [('A', 600, 660), ('b', 600, 630), ('c', 600, 630)]), [
+      'A 600-660 0/2',
+      'bc 600-630 1/2',
+    ]);
+    expect(stacks(1, [('A', 600, 660), ('B', 600, 660), ('C', 610, 660)]), [
+      'A 600-660 0/3',
+      'B 600-660 1/3',
+      'C 610-660 2/3',
+    ]);
+  });
+
   test('very short items keep a readable height, also at midnight', () {
     final p = layoutDay([const DaySpan('a', 1435, 1436)]).single;
     expect((p.start, p.end), (1420, 1440));

@@ -1,6 +1,8 @@
 /// Places overlapping items of one day side by side.
 library;
 
+import 'dart:math';
+
 import 'models.dart';
 
 class DaySpan<T> {
@@ -81,6 +83,53 @@ List<PlacedSpan<T>> layoutDay<T>(
   }
   flush();
   return out;
+}
+
+/// Like [layoutDay], but items that would get less than a [room]th of the width
+/// become one where they overlap: first all that begin together, then those that
+/// begin closest to each other. Two at different times may share even a narrow
+/// day before that happens. Only items that [canStack] become one.
+List<PlacedSpan<List<T>>> stackDay<T>(
+  Iterable<DaySpan<T>> spans, {
+  required int room,
+  required bool Function(T item) canStack,
+}) {
+  var placed = layoutDay([
+    for (final s in spans) DaySpan([s.item], s.start, s.end),
+  ]);
+  while (true) {
+    PlacedSpan<List<T>>? first;
+    PlacedSpan<List<T>>? second;
+    var gap = 1440;
+    for (final (i, a) in placed.indexed) {
+      if (a.lanes <= room || !a.item.every(canStack)) continue;
+      // Sorted by their start, so what follows [a] does not begin before it.
+      for (final b in placed.skip(i + 1)) {
+        final by = b.start - a.start;
+        if (b.start >= a.end || by >= gap || by > 0 && a.lanes <= 2) break;
+        if (!b.item.every(canStack)) continue;
+        (first, second, gap) = (a, b, by);
+        break;
+      }
+    }
+    if (first == null) return placed;
+    final joined = [
+      for (final p in placed)
+        if (identical(p, first) ||
+            identical(p, second) ||
+            gap == 0 && p.start == first.start && p.item.every(canStack))
+          p,
+    ];
+    placed = layoutDay([
+      DaySpan(
+        [for (final p in joined) ...p.item],
+        first.start,
+        joined.map((p) => p.end).reduce(max),
+      ),
+      for (final p in placed)
+        if (!joined.contains(p)) DaySpan(p.item, p.start, p.end),
+    ]);
+  }
 }
 
 /// [minutes] rounded to the grid and kept inside the day.
