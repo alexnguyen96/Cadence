@@ -364,21 +364,24 @@ class _GoogleWays extends StatelessWidget {
       );
     }
 
-    return Wrap(
-      spacing: 16,
+    Widget way(String label, IconData icon, Future<void> Function() action) =>
+        Line(
+          title: label,
+          icon: icon,
+          trailing: Icon(
+            LucideIcons.chevronRight,
+            size: 16,
+            color: context.ink.faint,
+          ),
+          onTap: () => run(action),
+        );
+
+    return Column(
       children: [
+        const Gap(6),
         if (system != null)
-          PlusAction(
-            'Account from Settings',
-            icon: LucideIcons.smartphone,
-            onPressed: () => run(system!),
-          ),
-        if (own != null)
-          PlusAction(
-            'Use my client ID',
-            icon: LucideIcons.keyRound,
-            onPressed: () => run(own!),
-          ),
+          way('Use an account from Settings', LucideIcons.smartphone, system!),
+        if (own != null) way('Use my client ID', LucideIcons.keyRound, own!),
       ],
     );
   }

@@ -228,7 +228,7 @@ Proton and Tuta offer no way to sync tasks.
 
 **Google Calendar.** Two ways on phones, the second one also on a Mac:
 
-- *Account from Settings.* Add the account in the phone's settings, on the
+- *Use an account from Settings.* Add the account in the phone's settings, on the
   iPhone under **Apps, Calendar, Calendar Accounts**, then choose it in Cadence.
   Nothing to set up, but without Google Tasks. On Android the calendar named
   Cadence then stays on the phone.
