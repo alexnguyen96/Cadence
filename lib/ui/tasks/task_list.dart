@@ -290,10 +290,13 @@ class SelectionBar extends StatelessWidget {
       final store = context.store;
       final ids = selection.ids.where((id) => store.task(id) != null).toList();
 
-      Future<void> run(FutureOr<void> Function() action) async {
-        await action();
-        selection.clear();
-      }
+      // [action] says whether it did something. If not, because the user closed
+      // the sheet, the tasks stay selected.
+      VoidCallback? run(FutureOr<bool> Function() action) => ids.isEmpty
+          ? null
+          : () async {
+              if (await action()) selection.clear();
+            };
 
       return DecoratedBox(
         decoration: BoxDecoration(
@@ -316,7 +319,9 @@ class SelectionBar extends StatelessWidget {
                     ),
                     Expanded(
                       child: Text(
-                        '${ids.length} selected',
+                        ids.isEmpty
+                            ? 'Tap tasks to select them'
+                            : '${ids.length} selected',
                         style: context.type.titleSmall,
                       ),
                     ),
@@ -334,7 +339,12 @@ class SelectionBar extends StatelessWidget {
                     QuietIcon(
                       LucideIcons.check,
                       label: 'Complete',
-                      onPressed: () => run(() {
+                      onPressed: run(() {
+                        // Sub-tasks first, or they are gone with their parent.
+                        ids.sort(
+                          (a, b) =>
+                              store.depthOf(b).compareTo(store.depthOf(a)),
+                        );
                         final tokens = [
                           for (final id in ids) ?store.completeTask(id),
                         ];
@@ -344,74 +354,82 @@ class SelectionBar extends StatelessWidget {
                           action: 'Undo',
                           onAction: () => tokens.reversed.forEach(store.undo),
                         );
+                        return true;
                       }),
                     ),
                     QuietIcon(
                       LucideIcons.calendarClock,
                       label: 'Schedule',
-                      onPressed: () => run(() async {
+                      onPressed: run(() async {
                         final choice = await pickDue(context);
-                        if (choice == null) return;
+                        if (choice == null) return false;
                         for (final id in ids) {
                           TaskActions.setDue(store, id, choice);
                         }
+                        return true;
                       }),
                     ),
                     QuietIcon(
                       LucideIcons.folder,
                       label: 'Move',
-                      onPressed: () =>
-                          run(() => TaskActions.move(context, ids)),
+                      onPressed: run(() => TaskActions.move(context, ids)),
                     ),
                     QuietIcon(
                       LucideIcons.flag,
                       label: 'Priority',
-                      onPressed: () => run(
-                        () => pickPriority(context, 0, (p) {
+                      onPressed: run(() async {
+                        var picked = false;
+                        await pickPriority(context, 0, (p) {
+                          picked = true;
                           for (final id in ids) {
                             store.updateTask(id, {'priority': p});
                           }
-                        }),
-                      ),
+                        });
+                        return picked;
+                      }),
                     ),
                     QuietIcon(
                       LucideIcons.tag,
                       label: 'Labels',
-                      onPressed: () => run(() async {
+                      onPressed: run(() async {
                         final chosen = await pickLabels(context, const []);
-                        if (chosen == null) return;
+                        if (chosen == null) return false;
                         for (final id in ids) {
                           store.updateTask(id, {
                             'labels': {
-                              ...store.task(id)!.labels,
+                              ...?store.task(id)?.labels,
                               ...chosen,
                             }.toList(),
                           });
                         }
+                        return true;
                       }),
                     ),
                     QuietIcon(
                       LucideIcons.trash2,
                       label: 'Delete',
-                      color: c.danger,
-                      onPressed: () => run(() async {
+                      color: ids.isEmpty ? null : c.danger,
+                      onPressed: run(() async {
                         final messenger = ScaffoldMessenger.of(context);
+                        final count = plural(ids.length, 'task');
                         final ok = await confirm(
                           context,
-                          title: 'Delete ${plural(ids.length, 'task')}?',
+                          title: 'Delete $count?',
                           body: 'Sub-tasks and future repeats are deleted too.',
                           action: 'Delete',
                         );
-                        if (!ok) return;
+                        if (!ok) return false;
                         final tokens = [
-                          for (final id in ids) store.deleteTask(id),
+                          for (final id in store.topmost(ids))
+                            store.deleteTask(id),
                         ];
                         toastOn(
                           messenger,
-                          'Deleted ${plural(tokens.length, 'task')}',
+                          'Deleted $count',
                           action: 'Undo',
                           onAction: () => tokens.reversed.forEach(store.undo),
                         );
+                        return true;
                       }),
                     ),
                   ],
@@ -422,6 +440,28 @@ class SelectionBar extends StatelessWidget {
         ),
       );
     },
+  );
+}
+
+/// Starts and ends picking tasks for a bulk change.
+class SelectButton extends StatelessWidget {
+  const SelectButton(this.selection, {super.key, required this.enabled});
+  final Selection selection;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: selection,
+    builder: (context, _) => QuietIcon(
+      LucideIcons.listChecks,
+      label: selection.isActive ? 'Cancel selection' : 'Select tasks',
+      selected: selection.isActive,
+      onPressed: selection.isActive
+          ? selection.clear
+          : enabled
+          ? selection.begin
+          : null,
+    ),
   );
 }
 

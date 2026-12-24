@@ -351,7 +351,11 @@ class QuietIcon extends StatelessWidget {
     style: IconButton.styleFrom(
       backgroundColor: selected ? context.ink.tint : null,
     ),
-    icon: Icon(icon, size: size, color: color ?? context.ink.ink),
+    icon: Icon(
+      icon,
+      size: size,
+      color: onPressed == null ? context.ink.faint : color ?? context.ink.ink,
+    ),
   );
 }
 

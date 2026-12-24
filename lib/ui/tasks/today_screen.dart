@@ -60,16 +60,7 @@ class _TodayScreenState extends State<TodayScreen> {
             label: 'Search',
             onPressed: () => push(context, const SearchScreen()),
           ),
-          QuietIcon(
-            LucideIcons.listChecks,
-            label: 'Select tasks',
-            selected: _selection.isActive,
-            onPressed: tasks.isEmpty && overdue.isEmpty
-                ? null
-                : () => _selection.isActive
-                      ? _selection.clear()
-                      : _selection.begin((overdue + tasks).first.id),
-          ),
+          SelectButton(_selection, enabled: !empty),
         ],
         bottom: SelectionBar(
           _selection,

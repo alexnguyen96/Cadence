@@ -76,20 +76,22 @@ abstract final class TaskActions {
     });
   }
 
-  static Future<void> move(BuildContext context, List<String> ids) async {
+  /// False when no place was chosen.
+  static Future<bool> move(BuildContext context, List<String> ids) async {
     final store = context.app.store;
     final place = await pickPlace(
       context,
       projectId: ids.length == 1 ? store.task(ids.first)?.projectId : null,
     );
-    if (place == null) return;
-    for (final id in ids) {
+    if (place == null) return false;
+    for (final id in store.topmost(ids)) {
       store.moveTask(
         id,
         projectId: place.projectId,
         sectionId: place.sectionId,
       );
     }
+    return true;
   }
 
   static Future<void> focus(BuildContext context, Task task) async {

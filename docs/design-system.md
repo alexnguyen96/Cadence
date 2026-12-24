@@ -92,6 +92,13 @@ folded away meanwhile, and moving it 24 px to the side puts it one level in or
 out (`dropInTree`). What can be folded has a chevron, up while it is open and
 down while it is folded, with a spoken label.
 
+### Selecting several
+
+A button in the bar of Today and of every project starts picking tasks, with
+none picked yet. The bulk actions at the bottom stay disabled until one is, and
+closing a sheet without a choice keeps the tasks selected. Sub-tasks go along
+with a selected parent.
+
 ### Tab bar
 
 The hairline above the tabs rises over the add button in one smooth curve

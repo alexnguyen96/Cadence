@@ -12,21 +12,20 @@ import 'task_actions.dart';
 import '../common/theme.dart';
 import '../common/paper.dart';
 
-/// Tasks picked for a bulk change.
+/// Tasks picked for a bulk change. It may be active with none picked yet.
 class Selection extends ChangeNotifier {
   final ids = <String>{};
   bool _active = false;
   bool get isActive => _active;
 
-  void begin(String id) {
+  void begin([String? id]) {
     _active = true;
-    ids.add(id);
+    if (id != null) ids.add(id);
     notifyListeners();
   }
 
   void toggle(String id) {
     ids.contains(id) ? ids.remove(id) : ids.add(id);
-    if (ids.isEmpty) _active = false;
     notifyListeners();
   }
 

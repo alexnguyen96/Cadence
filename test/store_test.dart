@@ -321,4 +321,24 @@ void main() {
     expect(store.task(real)!.estimate, 4);
     expect(() => store.importLocal({'version': 7}), throwsFormatException);
   });
+
+  test('sub-tasks go along with a selected parent', () async {
+    final a = store.addTask(content: 'a');
+    final b = store.addTask(content: 'b', parentId: a);
+    final c = store.addTask(content: 'c', parentId: b);
+    final d = store.addTask(content: 'd');
+    await settle();
+    final [ra, rb, rc, rd] = [
+      for (final id in [a, b, c, d]) store.resolve(id),
+    ];
+    expect(store.topmost([a, c, d]), [ra, rd]);
+    expect(store.topmost([c, b]), [rb]);
+    expect(store.topmost([rc]), [rc]);
+    expect(
+      [
+        for (final id in [a, b, c]) store.depthOf(id),
+      ],
+      [0, 1, 2],
+    );
+  });
 }

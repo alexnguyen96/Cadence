@@ -65,6 +65,11 @@ class _ProjectScreenState extends State<ProjectScreen> {
             color: context.ink.body,
           ),
         ),
+      if (options.layout == 'list')
+        SelectButton(
+          _selection,
+          enabled: store.projectTasks(project.id).isNotEmpty,
+        ),
       OptionsButton(project.id, layouts: true),
       QuietIcon(
         LucideIcons.ellipsis,
@@ -117,7 +122,15 @@ class _ProjectScreenState extends State<ProjectScreen> {
         subtitle: project.description.isEmpty ? null : project.description,
         actions: actions,
         onRefresh: store.isSignedIn ? store.sync : null,
-        bottom: SelectionBar(_selection, all: () => tasks.map((t) => t.id)),
+        bottom: SelectionBar(
+          _selection,
+          all: () => _listed([
+            for (final t in tasks)
+              if (options.group != GroupBy.none ||
+                  store.sectionsById[t.sectionId]?.isCollapsed != true)
+                t,
+          ]),
+        ),
         slivers: [
           SliverPadding(
             padding: const EdgeInsets.only(left: 8, right: 12),
@@ -196,6 +209,15 @@ class _ProjectScreenState extends State<ProjectScreen> {
         ],
       ),
     );
+  }
+
+  /// [tasks] and the sub-tasks shown below them.
+  Iterable<String> _listed(List<Task> tasks) sync* {
+    final store = context.app.store;
+    for (final t in tasks) {
+      yield t.id;
+      if (!t.isCollapsed) yield* _listed(store.childrenOf(t.id));
+    }
   }
 
   Widget _addTask(String projectId, String? sectionId) => Padding(

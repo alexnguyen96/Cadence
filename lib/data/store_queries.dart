@@ -251,6 +251,25 @@ extension StoreQueries on AppStore {
   });
   List<Task> childrenOf(String id) => _children[resolve(id)] ?? const [];
 
+  int depthOf(String id) {
+    var depth = 0;
+    for (var t = task(id); t?.parentId != null && depth < 9; depth++) {
+      t = task(t!.parentId!);
+    }
+    return depth;
+  }
+
+  /// [ids] without the sub-tasks of others among them, which go along anyway.
+  List<String> topmost(Iterable<String> ids) {
+    final all = {for (final id in ids) resolve(id)};
+    bool isInside(String id) {
+      final parent = task(id)?.parentId;
+      return parent != null && (all.contains(parent) || isInside(parent));
+    }
+
+    return all.where((id) => !isInside(id)).toList();
+  }
+
   /// Completed and total direct sub-tasks.
   ({int done, int total}) progressOf(String id) {
     final open = childrenOf(id).length;
