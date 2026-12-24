@@ -627,55 +627,27 @@ extension StoreCommands on AppStore {
   /// Stores a new manual order. [ids] is the list as it should look, and
   /// [moved] the index of the task that changed place.
   void reorderTasks(List<String> ids, int moved) {
-    String? key(int i) =>
-        i < 0 || i >= ids.length ? null : task(ids[i])?.orderKey;
-    final before = key(moved - 1);
-    final after = key(moved + 1);
-    if (before != '' &&
-        after != '' &&
-        (before == null || after == null || before.compareTo(after) < 0)) {
+    final keys = [for (final id in ids) task(id)?.orderKey];
+    for (final e in orderKeysFor(keys, moved).entries) {
       _enqueue('item_update', {
-        'id': resolve(ids[moved]),
-        'order_key': orderKeyBetween(before, after),
+        'id': resolve(ids[e.key]),
+        'order_key': e.value,
       });
-    } else {
-      // Some neighbours have no position yet: number the whole list once.
-      String? last;
-      for (final id in ids) {
-        last = orderKeyBetween(last, null);
-        _enqueue('item_update', {'id': resolve(id), 'order_key': last});
-      }
     }
     _changed();
   }
 
   /// Orders the Today list, which has its own positions in Todoist.
   void reorderToday(List<String> ids, int moved) {
-    String? key(int i) =>
-        i < 0 || i >= ids.length ? null : _map('day_keys')[ids[i]] as String?;
-    final before = key(moved - 1);
-    final after = key(moved + 1);
-    final usable =
-        (moved == 0 || before != null) &&
-        (moved == ids.length - 1 || after != null) &&
-        (before == null || after == null || before.compareTo(after) < 0);
-    if (usable) {
+    final keys = [
+      for (final id in ids) _map('day_keys')[resolve(id)] as String?,
+    ];
+    for (final e in orderKeysFor(keys, moved).entries) {
       _enqueue('user_item_order_update', {
-        'item_id': ids[moved],
+        'item_id': resolve(ids[e.key]),
         'scope': 'day',
-        'order_key': orderKeyBetween(before, after),
+        'order_key': e.value,
       });
-    } else {
-      // Some neighbours were never ordered: give the whole list keys once.
-      String? last;
-      for (final id in ids) {
-        last = orderKeyBetween(last, null);
-        _enqueue('user_item_order_update', {
-          'item_id': id,
-          'scope': 'day',
-          'order_key': last,
-        });
-      }
     }
     _changed();
   }

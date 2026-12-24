@@ -519,7 +519,12 @@ class AppStore extends ChangeNotifier {
       final person = (raw as Map).cast<String, dynamic>();
       _map('collaborators')['${person['id']}'] = person;
     }
-    for (final raw in data['user_item_orders'] as List? ?? const []) {
+    final orders = data['user_item_orders'] as List?;
+    if (full && orders != null) {
+      // Places Todoist does not know, such as refused ones, go as well.
+      _map('day_keys').removeWhere((id, _) => !isLocalId(id));
+    }
+    for (final raw in orders ?? const []) {
       final order = (raw as Map).cast<String, dynamic>();
       if (order['scope'] != 'day') continue;
       final id = '${order['item_id']}';

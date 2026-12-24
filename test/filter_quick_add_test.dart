@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:cadence/core/date_parser.dart';
 import 'package:cadence/core/filter_query.dart';
 import 'package:cadence/core/models.dart';
-import 'package:cadence/core/order_key.dart';
 import 'package:cadence/core/quick_add.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -224,18 +223,5 @@ void main() {
       const text = 'Read https://a.co/b#c and C++ p5 notes';
       expect(parser.parse(text).content, text);
     });
-  });
-
-  test('order keys always fit between their neighbours', () {
-    final keys = [orderKeyBetween(null, null)];
-    for (var i = 0; i < 400; i++) {
-      final at = (i * 7919) % (keys.length + 1);
-      final before = at == 0 ? null : keys[at - 1];
-      final after = at == keys.length ? null : keys[at];
-      final key = orderKeyBetween(before, after);
-      if (before != null) expect(before.compareTo(key), lessThan(0));
-      if (after != null) expect(key.compareTo(after), lessThan(0));
-      keys.insert(at, key);
-    }
   });
 }

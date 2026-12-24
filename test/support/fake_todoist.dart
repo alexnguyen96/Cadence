@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:cadence/core/models.dart';
+import 'package:cadence/core/order_key.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -38,6 +39,9 @@ class FakeTodoist {
     ])
       t: {},
   };
+
+  /// The place of each task on Today.
+  final dayKeys = <String, String>{};
   final _changed = <({int at, String type, String id})>[];
   final _done = <String>{};
   final _temp = <String, String>{};
@@ -110,6 +114,10 @@ class FakeTodoist {
           'max_filters': pro ? 150 : 3,
         },
       },
+      'user_item_orders': [
+        for (final e in dayKeys.entries)
+          {'item_id': e.key, 'scope': 'day', 'order_key': e.value},
+      ],
       for (final e in entities.entries)
         e.key: [
           for (final v in e.value.values)
@@ -145,6 +153,9 @@ class FakeTodoist {
         return _error('INVALID_TEMP_ID', 'Invalid temporary id', 400);
       }
     }
+    if (args['order_key'] != null && !isOrderKey(args['order_key'] as String)) {
+      return _error('INVALID_ARGUMENT_VALUE', 'Invalid argument value', 400);
+    }
     String create(String kind, Json values) {
       final real = '$kind${_ids++}';
       _temp[c['temp_id'] as String] = real;
@@ -177,7 +188,7 @@ class FakeTodoist {
             'labels': <dynamic>[],
             'priority': 1,
             'checked': false,
-            'order_key': 'k${_ids.toString().padLeft(4, '0')}',
+            'order_key': 'b${_ids.toString().padLeft(2, '0')}',
             ...args,
           });
         } else {
@@ -222,6 +233,8 @@ class FakeTodoist {
           'section_id': args['section_id'],
           'project_id': args['project_id'] ?? home?['project_id'] ?? 'inbox',
         });
+      case 'user_item_order_update':
+        dayKeys[args['item_id'] as String] = args['order_key'] as String;
       case 'item_update_date_complete':
         put('items', {...entities['items']![id]!, 'due': args['due']});
       case 'project_add':
