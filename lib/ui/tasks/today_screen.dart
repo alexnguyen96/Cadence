@@ -159,19 +159,11 @@ class _TodayScreenState extends State<TodayScreen> {
                     ),
                   ),
                 if (done.isNotEmpty)
-                  Heading(
-                    'Done',
+                  DoneHeading(
                     'today',
                     count: done.length,
-                    trailing: QuietIcon(
-                      _showDone
-                          ? LucideIcons.chevronUp
-                          : LucideIcons.chevronDown,
-                      label: _showDone
-                          ? 'Hide completed tasks'
-                          : 'Show completed tasks',
-                      onPressed: () => setState(() => _showDone = !_showDone),
-                    ),
+                    open: _showDone,
+                    onTap: () => setState(() => _showDone = !_showDone),
                   ),
                 if (_showDone)
                   for (final t in done) DoneRow(t, key: ValueKey(t.id)),
@@ -182,6 +174,33 @@ class _TodayScreenState extends State<TodayScreen> {
       ),
     );
   }
+}
+
+/// "Done today" above finished tasks, with an arrow that folds them.
+class DoneHeading extends StatelessWidget {
+  const DoneHeading(
+    this.second, {
+    super.key,
+    required this.count,
+    required this.open,
+    required this.onTap,
+  });
+  final String second;
+  final int count;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Heading(
+    'Done',
+    second,
+    count: count,
+    trailing: QuietIcon(
+      open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+      label: open ? 'Hide completed tasks' : 'Show completed tasks',
+      onPressed: onTap,
+    ),
+  );
 }
 
 /// A finished task with a way to bring it back.

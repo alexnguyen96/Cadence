@@ -12,6 +12,7 @@ class ViewOptions {
     this.sort = SortBy.manual,
     this.descending = false,
     this.showCompleted = false,
+    this.foldCompleted = false,
     this.priority,
     this.label,
   });
@@ -21,6 +22,9 @@ class ViewOptions {
   final SortBy sort;
   final bool descending;
   final bool showCompleted;
+
+  /// Only the heading of the completed tasks is shown.
+  final bool foldCompleted;
   final int? priority;
   final String? label;
 
@@ -37,6 +41,7 @@ class ViewOptions {
     SortBy? sort,
     bool? descending,
     bool? showCompleted,
+    bool? foldCompleted,
     int? Function()? priority,
     String? Function()? label,
   }) => ViewOptions(
@@ -45,6 +50,7 @@ class ViewOptions {
     sort: sort ?? this.sort,
     descending: descending ?? this.descending,
     showCompleted: showCompleted ?? this.showCompleted,
+    foldCompleted: foldCompleted ?? this.foldCompleted,
     priority: priority == null ? this.priority : priority(),
     label: label == null ? this.label : label(),
   );
@@ -55,6 +61,7 @@ class ViewOptions {
     'sort': sort.name,
     'descending': descending,
     'completed': showCompleted,
+    if (foldCompleted) 'completed_folded': true,
     'priority': priority,
     'label': label,
   };
@@ -65,6 +72,7 @@ class ViewOptions {
     sort: SortBy.values.asNameMap()[j['sort']] ?? SortBy.manual,
     descending: j['descending'] == true,
     showCompleted: j['completed'] == true,
+    foldCompleted: j['completed_folded'] == true,
     priority: (j['priority'] as num?)?.toInt(),
     label: j['label'] as String?,
   );

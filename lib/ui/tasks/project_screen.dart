@@ -19,7 +19,7 @@ import 'task_detail.dart' show CommentTile;
 import 'task_list.dart';
 import 'task_row.dart';
 import '../common/theme.dart';
-import 'today_screen.dart' show DoneRow;
+import 'today_screen.dart' show DoneHeading, DoneRow;
 import 'view_options.dart';
 
 class ProjectScreen extends StatefulWidget {
@@ -201,8 +201,17 @@ class _ProjectScreenState extends State<ProjectScreen> {
                     ),
                   ),
                 if (done.isNotEmpty)
-                  Heading('Done', 'work', count: done.length),
-                for (final t in done) DoneRow(t, key: ValueKey(t.id)),
+                  DoneHeading(
+                    'work',
+                    count: done.length,
+                    open: !options.foldCompleted,
+                    onTap: () => store.setViewOptions(
+                      project.id,
+                      options.copyWith(foldCompleted: !options.foldCompleted),
+                    ),
+                  ),
+                if (!options.foldCompleted)
+                  for (final t in done) DoneRow(t, key: ValueKey(t.id)),
               ],
             ),
           ),
