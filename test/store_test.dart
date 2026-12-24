@@ -260,6 +260,55 @@ void main() {
     expect(store.recentlyCompleted, isEmpty);
   });
 
+  test('a task reopened right away is not completed after all', () async {
+    final id = store.addTask(content: 'Stretch');
+    final child = store.addTask(content: 'Neck', parentId: id);
+    await settle();
+    store.completeTask(id);
+    // Another change is sent while the completion can still be undone.
+    store.addTask(content: 'Other');
+    await store.sync();
+    store.uncompleteTask(id);
+    for (var i = 0; i < 3; i++) {
+      await store.sync();
+      expect(store.task(id)?.content, 'Stretch');
+      expect(store.task(child)?.content, 'Neck');
+      await settle();
+    }
+    expect(server.item('Stretch')['checked'], false);
+    expect(server.item('Neck')['checked'], false);
+    expect(store.recentlyCompleted, isEmpty);
+    expect(store.pendingCount, 0);
+  });
+
+  test('a sub-task reopened right away stays open', () async {
+    final id = store.addTask(content: 'Stretch');
+    final child = store.addTask(content: 'Neck', parentId: id);
+    await settle();
+    store.completeTask(id);
+    store.uncompleteTask(child);
+    await store.sync();
+    expect(store.task(child)?.content, 'Neck');
+    await settle();
+    expect(store.task(child)?.content, 'Neck');
+    expect(server.item('Neck')['checked'], false);
+  });
+
+  test(
+    'a repeating task moved right after completing it stays there',
+    () async {
+      final id = quick('Review every 3rd friday');
+      await settle();
+      store.completeTask(id);
+      store.reschedule(id, DateTime(2027, 3, 1));
+      await store.sync();
+      expect(store.task(id)!.due!.day, DateTime(2027, 3));
+      await settle();
+      expect(store.task(id)!.due!.day, DateTime(2027, 3));
+      expect(server.item('Review')['due']['date'], '2027-03-01');
+    },
+  );
+
   test('a repeating task moves on instead of disappearing', () async {
     final id = quick('Review every 3rd friday');
     await settle();

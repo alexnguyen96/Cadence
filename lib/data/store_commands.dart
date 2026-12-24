@@ -26,6 +26,15 @@ extension StoreCommands on AppStore {
 
   // ----------------------------------------------------------------- queue
 
+  /// Sends a completion of this task that waits for an undo without further
+  /// delay. Whatever is done to the task next must not overtake it.
+  void _release(Object? id) {
+    if (id == null) return;
+    for (final c in _queue) {
+      if (c['hold'] != null && (c['args'] as Map)['id'] == id) c.remove('hold');
+    }
+  }
+
   void _enqueue(
     String type,
     Json args, {
@@ -43,6 +52,7 @@ extension StoreCommands on AppStore {
       if (hold != null) 'hold': clock().add(hold).millisecondsSinceEpoch,
     };
     edits++;
+    if (hold == null) _release(args['id']);
     command = _splitByPlan(command);
     final cloud = _reroute(command);
     final emptyUpdate =
@@ -839,6 +849,25 @@ extension StoreCommands on AppStore {
   }
 
   void uncompleteTask(String id, {Json? item}) {
+    id = resolve(id);
+    final done = _map('completed');
+    for (final c in _queue) {
+      final uuid = c['uuid'] as String;
+      if (c['type'] == 'item_close' &&
+          (c['args'] as Map)['id'] == id &&
+          done.containsKey(id) &&
+          _undo.containsKey(uuid) &&
+          !_inFlight.contains(uuid)) {
+        // Todoist has not heard of it yet, and does not have to.
+        return undo(UndoToken._(uuid, ''));
+      }
+    }
+    // A task above it may be the one that was completed.
+    Object? above = ((item ?? done[id]) as Json?)?['parent_id'];
+    for (var i = 0; above != null && i < 9; i++) {
+      _release(above);
+      above = (done[above] as Json?)?['parent_id'];
+    }
     _enqueue(
       'item_uncomplete',
       {'id': id},
