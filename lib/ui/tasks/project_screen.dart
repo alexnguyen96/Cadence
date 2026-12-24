@@ -225,9 +225,23 @@ class _ProjectScreenState extends State<ProjectScreen> {
                 expanded: !s.isCollapsed,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: TwoTone.auto(
-                    s.name,
-                    style: context.type.headlineMedium,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TwoTone.auto(
+                          s.name,
+                          style: context.type.headlineMedium,
+                        ),
+                      ),
+                      Icon(
+                        s.isCollapsed
+                            ? LucideIcons.chevronDown
+                            : LucideIcons.chevronUp,
+                        size: 18,
+                        color: context.ink.body,
+                      ),
+                      const SizedBox(width: 13),
+                    ],
                   ),
                 ),
               ),
