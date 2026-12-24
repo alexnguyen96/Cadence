@@ -137,6 +137,11 @@ Clearing a typed date leaves its words in the title as plain text. Written again
 they count again, until the third time a date was cleared for the same task
 (`PlainWords`).
 
+The title in a task's sheet works the same way and shares the code
+([words.dart](../lib/ui/tasks/words.dart)). Words the title was saved with stay
+plain; only what is typed afterwards counts. Its chips stand in one row below the
+title until the field is left, which applies them.
+
 ### Calendar
 
 Events from calendars are filled with a pale tone of their color and have a

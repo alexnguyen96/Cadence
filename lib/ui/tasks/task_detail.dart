@@ -17,6 +17,7 @@ import '../common/pickers.dart';
 import 'quick_add.dart';
 import 'task_actions.dart';
 import 'task_list.dart';
+import 'words.dart';
 import '../common/theme.dart';
 import '../../core/device.dart';
 
@@ -32,7 +33,16 @@ class TaskDetail extends StatefulWidget {
 
 class _TaskDetailState extends State<TaskDetail> {
   late AppStore _store;
-  final _title = TextEditingController();
+  final _title = WordController();
+
+  /// Words of the title that mean nothing, first of all those it was saved with.
+  final _plain = PlainWords();
+
+  /// Names picked from the suggestions, so clearing them takes them out again.
+  final _inserted = <String>{};
+
+  /// What was typed and is applied already, or about to be.
+  String? _handled;
   final _note = TextEditingController();
   final _comment = TextEditingController();
   final _titleFocus = FocusNode();
@@ -43,8 +53,12 @@ class _TaskDetailState extends State<TaskDetail> {
   @override
   void initState() {
     super.initState();
+    _title.addListener(() => _plain.follow(_title.text));
     _titleFocus.addListener(() {
-      if (!_titleFocus.hasFocus) _saveText();
+      if (!_titleFocus.hasFocus) return _saveText();
+      final t = _store.task(widget.id);
+      // A project may have got the name of a word since.
+      if (t != null && _title.text == t.content) _settle(t);
     });
     _noteFocus.addListener(() {
       if (!_noteFocus.hasFocus) _saveText();
@@ -60,6 +74,7 @@ class _TaskDetailState extends State<TaskDetail> {
     // Follow edits made elsewhere, but never while the user is typing.
     if (!_filled || !_titleFocus.hasFocus && _title.text != t.content) {
       _title.text = t.content;
+      _settle(t);
     }
     if (!_filled || !_noteFocus.hasFocus && _note.text != t.description) {
       _note.text = t.description;
@@ -78,18 +93,43 @@ class _TaskDetailState extends State<TaskDetail> {
     super.dispose();
   }
 
+  /// Only words typed after this count.
+  void _settle(Task t) {
+    _handled = null;
+    _inserted.clear();
+    _plain.settle(wordParser(_store), t.content, projectId: t.projectId);
+  }
+
+  QuickAddResult _read(Task t) =>
+      t.isShut || _title.text.trim() == t.content.trim()
+      ? QuickAddResult(content: t.content)
+      : wordParser(_store).parse(
+          _title.text,
+          ignored: _plain.counts,
+          onlyDates: _plain.keepsDatesPlain ? _inserted : null,
+          projectId: t.projectId,
+        );
+
   void _saveText() {
     final t = _store.task(widget.id);
     if (t == null) return;
     final title = _title.text.trim();
     final note = _note.text.trimRight();
-    final changes = {
-      if (title.isNotEmpty && title != t.content) 'content': title,
-      if (note != t.description) 'description': note,
-    };
-    if (changes.isEmpty) return;
+    final read = _read(t);
+    final result = title.isEmpty || title == t.content || title == _handled
+        ? null
+        : read.tokens.isEmpty
+        ? QuickAddResult(content: title)
+        : read;
+    _handled = title;
+    if (result == null && note == t.description) return;
     // Focus can be lost while the tree is being torn down.
-    scheduleMicrotask(() => _store.updateTask(widget.id, changes));
+    scheduleMicrotask(() {
+      if (note != t.description) {
+        _store.updateTask(widget.id, {'description': note});
+      }
+      if (result != null) _store.editFromQuickAdd(widget.id, result);
+    });
   }
 
   void _update(Json changes) => _store.updateTask(widget.id, changes);
@@ -262,6 +302,7 @@ class _TaskDetailState extends State<TaskDetail> {
                       child: TextField(
                         controller: _title,
                         focusNode: _titleFocus,
+                        onChanged: (_) => setState(() {}),
                         maxLines: null,
                         keyboardType: TextInputType.text,
                         textInputAction: TextInputAction.done,
@@ -272,6 +313,7 @@ class _TaskDetailState extends State<TaskDetail> {
                     ),
                   ],
                 ),
+                ..._words(t),
                 Padding(
                   padding: const EdgeInsets.only(left: 44),
                   child: TextField(
@@ -520,6 +562,90 @@ class _TaskDetailState extends State<TaskDetail> {
         ],
       ),
     );
+  }
+
+  void _drop(Iterable<QuickToken> tokens) {
+    final next = _plain.drop(_title.text, tokens, inserted: _inserted);
+    setState(() {
+      if (next == _title.text) return;
+      _title.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+    });
+  }
+
+  /// What was understood in the title, below it until it is applied, or names
+  /// that fit the word being typed.
+  List<Widget> _words(Task t) {
+    final r = _read(t);
+    Color colorOf(QuickToken w) =>
+        wordColor(context, w, r, projectId: t.projectId);
+    _title
+      ..tokens = r.tokens
+      ..colorOf = colorOf;
+    if (_title.text == t.content) return const [];
+    final suggestions = _title.suggestions(_store, r, t.projectId);
+    if (r.tokens.isEmpty && suggestions.isEmpty) return const [];
+
+    final dates = [
+      for (final w in r.tokens)
+        if (w.kind == TokenKind.date ||
+            r.date != null && w.kind == TokenKind.duration)
+          w,
+    ];
+    final date = r.date;
+    final day = date == null
+        ? null
+        : date.hasDate
+        ? dateOnly(date.date!)
+        : _store.dayOfTime(t.due) ?? dateOnly(date.date!);
+    return [
+      // Pressing a chip must not count as leaving the title.
+      TextFieldTapRegion(
+        child: SizedBox(
+          height: 48,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(left: 40),
+            children: suggestions.isNotEmpty
+                ? [
+                    for (final s in suggestions)
+                      SuggestionChip(
+                        s,
+                        onTap: () => setState(() {
+                          _inserted.add(s.text);
+                          _title.accept(s.text);
+                        }),
+                      ),
+                  ]
+                : [
+                    if (dates.isNotEmpty)
+                      WordChip(
+                        dates.first,
+                        label: date!.recurrence != null
+                            ? date.dueString
+                            : [
+                                friendlyDay(day!, _store.today),
+                                if (date.hasTime) context.time(date.date!),
+                                if (r.durationMinutes != null)
+                                  'for ${duration(r.durationMinutes!)}',
+                              ].join(' '),
+                        color: colorOf(dates.first),
+                        onClear: () => _drop(dates),
+                      ),
+                    for (final w in r.tokens)
+                      if (!dates.contains(w))
+                        WordChip(
+                          w,
+                          color: colorOf(w),
+                          onClear: () => _drop([w]),
+                        ),
+                  ],
+          ),
+        ),
+      ),
+    ];
   }
 
   InputDecoration _bare(String hint, {double vertical = 6}) => InputDecoration(

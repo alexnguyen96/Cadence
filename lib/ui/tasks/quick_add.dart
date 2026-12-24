@@ -12,7 +12,7 @@ import '../common/format.dart';
 import '../common/kit.dart';
 import '../common/pickers.dart';
 import '../common/theme.dart';
-import '../common/paper.dart';
+import 'words.dart';
 
 /// The capture sheet. Everything is typed or inserted as text, so what the
 /// user sees highlighted is exactly what will be saved.
@@ -66,7 +66,7 @@ class QuickAdd extends StatefulWidget {
 }
 
 class _QuickAddState extends State<QuickAdd> {
-  late final _text = _HighlightController(text: widget.text);
+  late final _text = WordController(text: widget.text);
   final _note = TextEditingController();
   final _focus = FocusNode();
 
@@ -97,13 +97,6 @@ class _QuickAddState extends State<QuickAdd> {
     _focus.dispose();
     super.dispose();
   }
-
-  QuickAddParser _parser(AppStore store) => QuickAddParser(
-    dates: store.dates,
-    projects: store.projects,
-    sections: store.allSections,
-    people: store.people,
-  );
 
   List<String> get _lines => _text.text
       .split('\n')
@@ -144,32 +137,11 @@ class _QuickAddState extends State<QuickAdd> {
     projectId: _projectId,
   );
 
-  /// Takes tokens back. Dates and names typed by hand stay as plain words,
-  /// because they may belong to the title.
+  /// Takes tokens back, see [PlainWords.drop].
   void _drop(Iterable<QuickToken> tokens) {
-    const words = {
-      TokenKind.date,
-      TokenKind.duration,
-      TokenKind.project,
-      TokenKind.section,
-      TokenKind.assignee,
-    };
-    final cut = <QuickToken>[];
-    var isDate = false;
-    for (final t in tokens) {
-      if (t.kind == TokenKind.description) {
-        _plain.add('//');
-      } else if (words.contains(t.kind) && !_inserted.contains(t.text)) {
-        _plain.add(t.text);
-        isDate |= t.kind == TokenKind.date;
-      } else {
-        cut.add(t);
-      }
-    }
-    if (isDate) _plain.dateRemoved();
+    final next = _plain.drop(_text.text, tokens, inserted: _inserted);
     setState(() {
-      if (cut.isEmpty) return;
-      final next = cutTokens(_text.text, cut);
+      if (next == _text.text) return;
       _text.value = TextEditingValue(
         text: next,
         selection: TextSelection.collapsed(offset: next.length),
@@ -305,7 +277,7 @@ class _QuickAddState extends State<QuickAdd> {
 
   void _save({bool close = false}) {
     final store = context.app.store;
-    final parser = _parser(store);
+    final parser = wordParser(store);
     final lines = _lines;
     if (lines.isEmpty) return;
     final fallback = _day == null
@@ -366,122 +338,20 @@ class _QuickAddState extends State<QuickAdd> {
 
   // --------------------------------------------------------- suggestions
 
-  static final _trigger = RegExp(r'(?:^|\s)([#@/+])([^\s#@/+]*)$');
-
-  List<({String text, IconData icon, Color? color})> _suggestions(
-    AppStore store,
-  ) {
-    final cursor = _text.selection.baseOffset;
-    if (cursor < 0 || cursor > _text.text.length) return const [];
-    final match = _trigger.firstMatch(_text.text.substring(0, cursor));
-    if (match == null) return const [];
-    final kind = match[1]!;
-    final typed = match[2]!.toLowerCase();
-    // A finished token is highlighted already and needs no suggestions.
-    if (typed.isNotEmpty &&
-        _result.tokens.any(
-          (t) => t.end == cursor && _isExact(store, kind, typed),
-        )) {
-      return const [];
-    }
-    bool fits(String name) => name.toLowerCase().contains(typed);
-    return switch (kind) {
-      '#' => [
-        for (final p in store.projects)
-          if (fits(p.name))
-            (
-              text: '#${p.name}',
-              icon: LucideIcons.hash,
-              color: projectColor(p),
-            ),
-      ],
-      '@' => [
-        for (final l in store.labelNames)
-          if (fits(l))
-            (
-              text: labelToken(l),
-              icon: LucideIcons.tag,
-              color: labelColor(store, l),
-            ),
-      ],
-      '/' => [
-        for (final s in store.sectionsOf(
-          _result.projectId ?? _projectId ?? store.inboxId,
-        ))
-          if (fits(s.name))
-            (
-              text: '/${s.name}',
-              icon: LucideIcons.cornerDownRight,
-              color: null,
-            ),
-      ],
-      _ => [
-        for (final p in store.people.keys)
-          if (fits(p)) (text: '+$p', icon: LucideIcons.user, color: null),
-      ],
-    }.take(8).toList();
-  }
-
-  bool _isExact(AppStore store, String kind, String typed) => switch (kind) {
-    '#' => store.projects.any((p) => p.name.toLowerCase() == typed),
-    '@' => store.labelNames.any((l) => l.toLowerCase() == typed),
-    '/' => store.allSections.any((s) => s.name.toLowerCase() == typed),
-    _ => store.people.keys.any((p) => p.toLowerCase() == typed),
-  };
-
   void _accept(String text) {
-    final cursor = _text.selection.baseOffset;
-    final head = _text.text.substring(0, cursor);
-    final start = head.lastIndexOf(RegExp('[#@/+]'));
-    final next = '${head.substring(0, start)}$text ';
     _inserted.add(text);
-    setState(() {
-      _text.value = TextEditingValue(
-        text: next + _text.text.substring(cursor),
-        selection: TextSelection.collapsed(offset: next.length),
-      );
-    });
+    setState(() => _text.accept(text));
   }
 
   // --------------------------------------------------------------- build
 
-  Color _dateColor(DateTime? day) =>
-      day != null && day.isBefore(context.app.store.today)
-      ? context.ink.danger
-      : context.mark(Marks.date);
-
-  /// The color of a word that was understood, and of its chip.
-  Color _colorOf(QuickToken t) {
-    final store = context.app.store;
-    return switch (t.kind) {
-      TokenKind.date || TokenKind.duration => _dateColor(_result.date?.date),
-      TokenKind.priority => context.priorityColor(
-        int.parse(t.text[t.text.length - 1]),
-      ),
-      TokenKind.project ||
-      TokenKind.section when _result.newProject != null => namedColor(''),
-      TokenKind.project || TokenKind.section => projectColor(
-        store.project(_result.projectId ?? _projectId ?? store.inboxId),
-      ),
-      // A name with spaces stands in quotes.
-      TokenKind.label => labelColor(
-        store,
-        t.text.substring(1).replaceAll('"', ''),
-      ),
-      TokenKind.deadline => context.mark(Marks.deadline),
-      TokenKind.reminder => context.mark(Marks.reminder),
-      TokenKind.assignee => context.mark(Marks.person),
-      TokenKind.estimate || TokenKind.description => context.mark(Marks.other),
-    };
-  }
-
   /// Tokens without a chip of their own.
   static const _extras = {
-    TokenKind.project: LucideIcons.hash,
-    TokenKind.section: LucideIcons.cornerDownRight,
-    TokenKind.assignee: LucideIcons.user,
-    TokenKind.duration: LucideIcons.hourglass,
-    TokenKind.description: LucideIcons.list,
+    TokenKind.project,
+    TokenKind.section,
+    TokenKind.assignee,
+    TokenKind.duration,
+    TokenKind.description,
   };
 
   /// The properties of the new task. Like in Todoist, each chip shows its
@@ -510,7 +380,7 @@ class _QuickAddState extends State<QuickAdd> {
       Color? color,
       bool tintText = false,
       VoidCallback? onClear,
-    }) => _Reach(
+    }) => Reach(
       onTap: onTap,
       child: Pick(
         compact: true,
@@ -538,7 +408,7 @@ class _QuickAddState extends State<QuickAdd> {
                 if (time != null) context.time(time),
                 if (minutes != null) 'for ${duration(minutes)}',
               ].join(' '),
-        color: _dateColor(day),
+        color: dayColor(context, day),
         tintText: true,
         onClear: _clearDate,
       ),
@@ -600,19 +470,10 @@ class _QuickAddState extends State<QuickAdd> {
           onClear: clear(TokenKind.estimate),
         ),
       for (final t in r.tokens)
-        if (_extras[t.kind] case final icon?
-            when t.kind != TokenKind.duration || day == null)
-          chip(
-            t.text,
-            icon,
-            () => _drop([t]),
-            value: t.kind == TokenKind.description
-                ? 'Description'
-                : t.text.trim(),
-            color: _colorOf(t),
-            onClear: () => _drop([t]),
-          ),
-      _Reach(
+        if (_extras.contains(t.kind) &&
+            (t.kind != TokenKind.duration || day == null))
+          WordChip(t, color: _colorOf(t), onClear: () => _drop([t])),
+      Reach(
         onTap: _more,
         child: Pick(
           compact: true,
@@ -631,16 +492,19 @@ class _QuickAddState extends State<QuickAdd> {
     SheetAction('Focus estimate', LucideIcons.timer, _pickEstimate),
   ]);
 
+  Color _colorOf(QuickToken t) =>
+      wordColor(context, t, _result, projectId: _projectId);
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final c = context.ink;
     final lines = _lines;
-    _result = _parse(_parser(store), _text.text);
+    _result = _parse(wordParser(store), _text.text);
     _text
       ..tokens = lines.length > 1 ? const [] : _result.tokens
       ..colorOf = _colorOf;
-    final suggestions = _suggestions(store);
+    final suggestions = _text.suggestions(store, _result, _projectId);
     final project = store.project(_projectId ?? store.inboxId);
     final section = store.sectionsById[_sectionId];
     final parent = widget.parentId == null
@@ -745,16 +609,7 @@ class _QuickAddState extends State<QuickAdd> {
                   ? _chips(store, several: lines.length > 1)
                   : [
                       for (final s in suggestions)
-                        _Reach(
-                          onTap: () => _accept(s.text),
-                          child: Pick(
-                            compact: true,
-                            label: s.text,
-                            icon: s.icon,
-                            iconColor: s.color,
-                            onTap: () => _accept(s.text),
-                          ),
-                        ),
+                        SuggestionChip(s, onTap: () => _accept(s.text)),
                     ],
             ),
           ),
@@ -822,7 +677,7 @@ class _QuickAddState extends State<QuickAdd> {
                       : 'Add task',
                   onTap: ready ? _save : null,
                   excludeSemantics: true,
-                  child: _Reach(
+                  child: Reach(
                     onTap: ready ? _save : null,
                     child: PressBox(
                       fill: ready ? c.ink : c.ink.withValues(alpha: .35),
@@ -849,62 +704,4 @@ class _QuickAddState extends State<QuickAdd> {
   }
 
   static const _side = 16.0;
-}
-
-/// Gives a small button a comfortable touch area without moving anything.
-class _Reach extends StatelessWidget {
-  const _Reach({required this.onTap, required this.child});
-  final VoidCallback? onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    excludeFromSemantics: true,
-    onTap: onTap,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Center(widthFactor: 1, heightFactor: 1, child: child),
-      ),
-    ),
-  );
-}
-
-/// Colors the words the parser understood while the user types.
-class _HighlightController extends TextEditingController {
-  _HighlightController({super.text});
-  List<QuickToken> tokens = const [];
-  Color Function(QuickToken token)? colorOf;
-
-  @override
-  TextSpan buildTextSpan({
-    required BuildContext context,
-    TextStyle? style,
-    required bool withComposing,
-  }) {
-    final spans = <TextSpan>[];
-    var at = 0;
-    for (final t in [...tokens]..sort((a, b) => a.start.compareTo(b.start))) {
-      // The text can be one edit ahead of the last parse.
-      if (t.start < at || t.end > text.length) continue;
-      final color = colorOf?.call(t) ?? context.ink.ink;
-      spans
-        ..add(TextSpan(text: text.substring(at, t.start)))
-        ..add(
-          TextSpan(
-            text: text.substring(t.start, t.end),
-            style: TextStyle(
-              color: readable(color, context.ink),
-              backgroundColor: color.withValues(alpha: Marks.tint),
-              decoration: Paper.isOn ? TextDecoration.underline : null,
-            ),
-          ),
-        );
-      at = t.end;
-    }
-    spans.add(TextSpan(text: text.substring(at)));
-    return TextSpan(style: style, children: spans);
-  }
 }

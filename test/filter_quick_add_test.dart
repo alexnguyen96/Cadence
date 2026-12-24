@@ -168,14 +168,10 @@ void main() {
         );
       }
 
-      void dismiss(QuickAddResult r) {
-        for (final t in r.tokens) {
-          plain.add(t.text);
-        }
-        plain.dateRemoved();
-      }
-
       const text = 'Call Mum tomorrow 5pm for 45min';
+      void dismiss(QuickAddResult r) =>
+          expect(plain.drop(text, r.tokens), text);
+
       dismiss(read(text));
       expect(read(text).date, isNull);
       expect(read(text).durationMinutes, isNull);
@@ -196,6 +192,27 @@ void main() {
       expect(read('Call Mum friday every fri').date?.recurrence, isNotNull);
       plain.clear();
       expect(read(text).date, isNotNull);
+    });
+
+    test('in the title of an existing task only new words count', () {
+      final plain = PlainWords();
+      const title = 'Friday or monday p1 @home // for 20 min 3p {may 3}';
+      plain.settle(parser, title);
+      QuickAddResult read(String text) {
+        plain.follow(text);
+        return parser.parse(text, ignored: plain.counts);
+      }
+
+      expect(read(title).tokens, isEmpty);
+      final r = read('$title friday 11am');
+      expect(r.tokens.map((t) => t.text), ['friday 11am']);
+      expect((r.content, r.date!.date!.hour), (title, 11));
+      // Added to a word that was there, that word counts too.
+      plain.settle(parser, 'Call Mum friday');
+      expect(read('Call Mum friday').date, isNull);
+      expect(read('Call Mum friday 11am').content, 'Call Mum');
+      // The same word once more.
+      expect(read('Call Mum friday friday').content, 'Call Mum friday');
     });
 
     test('what a button inserts is read back and can be cut out', () {

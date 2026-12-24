@@ -535,6 +535,63 @@ extension StoreCommands on AppStore {
     );
   }
 
+  /// The day a time typed on its own belongs to, for a task with this [due].
+  DateTime? dayOfTime(Due? due) => due == null
+      ? null
+      : due.day.isBefore(today)
+      ? today
+      : due.day;
+
+  /// Applies what was typed into the title of an existing task. Labels and
+  /// reminders are added to those it has, everything else replaces.
+  void editFromQuickAdd(String id, QuickAddResult r) {
+    id = resolve(id);
+    final t = task(id);
+    if (t == null) return;
+    final date = r.date;
+    final day = dayOfTime(t.due);
+    // "11am" on its own keeps the day, and the rule of a repeating task.
+    final onlyTime =
+        date != null && date.recurrence == null && !date.hasDate && day != null;
+    final note = r.description;
+    updateTask(id, {
+      if (r.content.isNotEmpty && r.content != t.content) 'content': r.content,
+      if (note != null)
+        'description': t.description.isEmpty ? note : '${t.description}\n$note',
+      if (date != null && !onlyTime) ...{
+        'due': date,
+        // A length is meaningless without a time.
+        if (!date.hasTime) 'duration': null,
+      },
+      if (r.durationMinutes != null) 'duration': r.durationMinutes,
+      if (r.deadline != null) 'deadline': r.deadline,
+      if (r.priority != null) 'priority': r.priority,
+      if (r.labels.isNotEmpty) 'labels': {...t.labels, ...r.labels}.toList(),
+      if (r.assigneeId != null) 'responsible_uid': r.assigneeId,
+    });
+    if (onlyTime) {
+      final time = date.date!;
+      reschedule(
+        id,
+        DateTime(day.year, day.month, day.day, time.hour, time.minute),
+        withTime: true,
+      );
+    }
+    if (r.estimate != null) setLocal(id, {'estimate': r.estimate});
+    final project = r.newProject != null
+        ? addProject(name: r.newProject!)
+        : r.projectId;
+    final section = r.newSection != null
+        ? addSection(project ?? t.projectId ?? inboxId, r.newSection!)
+        : r.sectionId;
+    if (project != null || section != null) {
+      moveTask(id, projectId: project, sectionId: section);
+    }
+    for (final reminder in r.reminders) {
+      addReminder(id, reminder);
+    }
+  }
+
   /// [changes] uses API field names with plain values: `priority` is 1-4 as
   /// displayed, `due` a [DateMatch], [Due] or null, `deadline` a [DateTime] or
   /// null and `duration` minutes or null.

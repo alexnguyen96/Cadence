@@ -341,4 +341,57 @@ void main() {
       [0, 1, 2],
     );
   });
+
+  test('words typed into the title of a task change the task', () async {
+    final parser = QuickAddParser(
+      dates: store.dates,
+      projects: store.projects,
+      sections: store.allSections,
+    );
+    final id = store.addTask(content: 'Call Mum', labels: ['home']);
+    void edit(String text) => store.editFromQuickAdd(
+      id,
+      parser.parse(text, projectId: store.task(id)!.projectId),
+    );
+    String due() {
+      final d = store.task(id)!.due!;
+      return d.hasTime ? isoDateTime(d.date) : isoDate(d.date);
+    }
+
+    edit('Call Mum friday 11am for 45min p2 @family // Ask about May');
+    await settle();
+    var t = store.task(id)!;
+    expect(t.content, 'Call Mum');
+    expect(due(), '2026-12-25T11:00:00');
+    expect((t.priority, t.labels.join(' ')), (2, 'home family'));
+    expect(t.durationMinutes, 45);
+    expect(t.description, 'Ask about May');
+    expect(server.item('Call Mum')['due']['date'], '2026-12-25T11:00:00');
+
+    // A time on its own keeps the day, a day on its own has no time.
+    edit('Call Mum and Dad 5pm');
+    t = store.task(id)!;
+    expect((t.content, due()), ('Call Mum and Dad', '2026-12-25T17:00:00'));
+    expect(t.durationMinutes, 45);
+    edit('Call Mum and Dad tomorrow');
+    expect(due(), '2026-12-23');
+    expect(store.task(id)!.durationMinutes, isNull);
+
+    // It also keeps a repeat.
+    edit('Call Mum and Dad every fri');
+    edit('Call Mum and Dad 8am');
+    expect(
+      (store.task(id)!.due!.isRecurring, due()),
+      (true, '2026-12-25T08:00:00'),
+    );
+
+    // Without other words the title stays.
+    edit('p1 #Family /Calls');
+    await settle();
+    t = store.task(id)!;
+    expect((t.content, t.priority), ('Call Mum and Dad', 1));
+    expect(store.project(t.projectId)!.name, 'Family');
+    expect(store.sectionsById[t.sectionId]!.name, 'Calls');
+    expect(store.issues, isEmpty);
+  });
 }

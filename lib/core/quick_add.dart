@@ -60,8 +60,54 @@ class PlainWords {
 
   void add(String text) => _counts[text] = (_counts[text] ?? 0) + 1;
 
-  /// Counts once for each removal, also when day and time stood apart.
-  void dateRemoved() => _dates++;
+  /// Makes all of [text] plain. It is the title of a task that exists already,
+  /// so only what is typed from now on counts.
+  void settle(QuickAddParser parser, String text, {String? projectId}) {
+    _counts.clear();
+    // Behind the last date another one shows up, so this takes a few rounds.
+    for (var round = 0; round < 40; round++) {
+      final tokens = parser
+          .parse(text, ignored: _counts, projectId: projectId)
+          .tokens;
+      if (tokens.isEmpty) return;
+      for (final t in tokens) {
+        add(t.kind == TokenKind.description ? '//' : t.text);
+      }
+    }
+  }
+
+  static const _words = {
+    TokenKind.date,
+    TokenKind.duration,
+    TokenKind.project,
+    TokenKind.section,
+    TokenKind.assignee,
+  };
+
+  /// Takes [tokens] of [text] back and returns what is left. Dates and names
+  /// stay in it as plain words, because they may belong to the title, unless
+  /// they are among [inserted], which came from a button.
+  String drop(
+    String text,
+    Iterable<QuickToken> tokens, {
+    Set<String> inserted = const {},
+  }) {
+    final cut = <QuickToken>[];
+    var isDate = false;
+    for (final t in tokens) {
+      if (t.kind == TokenKind.description) {
+        add('//');
+      } else if (_words.contains(t.kind) && !inserted.contains(t.text)) {
+        add(t.text);
+        isDate |= t.kind == TokenKind.date;
+      } else {
+        cut.add(t);
+      }
+    }
+    // Once for each removal, also when day and time stood apart.
+    if (isDate) _dates++;
+    return cutTokens(text, cut);
+  }
 
   /// Forgets words that are no longer in [text].
   void follow(String text) {

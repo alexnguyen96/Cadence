@@ -45,6 +45,10 @@ Buttons below the text show what was understood, and set the same things by
 hand. Their cross clears a value; a date or name you typed stays in the title as
 plain text. Several lines become several tasks.
 
+The same works in the title of a task you already have: add `friday 11am`, and
+the task moves there once you leave the title. Words that were in the title
+before stay as they are.
+
 ## Where data is stored
 
 Changes are saved on the device first and sent to Todoist when it is reachable.
