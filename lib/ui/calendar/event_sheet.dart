@@ -30,7 +30,7 @@ Future<void> showEvent(BuildContext context, CalendarEvent e) =>
       connected ? 'Only in Cadence' : 'Kept in Cadence, not connected',
     );
   }
-  for (final id in const ['google', 'apple']) {
+  for (final id in const ['google', 'icloud', 'apple']) {
     for (final c in app.calendars.calendarsOf(id)) {
       if (c.id == e.calendarId) return (c.name, c.account);
     }

@@ -199,6 +199,7 @@ class SettingsScreen extends StatelessWidget {
           subtitle: [
             if (app.caldav.isActive) app.caldav.name,
             if (app.calendars.isConnected('apple')) Device.calendars,
+            if (app.calendars.isConnected('icloud')) 'iCloud Calendar',
             if (app.calendars.isConnected('google')) 'Google Calendar',
             if (app.notion.isActive) 'Notion',
           ].join(', '),
@@ -451,7 +452,7 @@ class SettingsScreen extends StatelessWidget {
       if (app.notion.isActive) 'Notion',
       if (app.caldav.isActive) app.caldav.host,
     ];
-    final mirrored = ['apple', 'google'].any(app.calendars.mirrors);
+    final mirrored = ['apple', 'icloud', 'google'].any(app.calendars.mirrors);
     final ok = await confirm(
       context,
       title: 'Remove Todoist tasks?',

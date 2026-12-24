@@ -717,6 +717,16 @@ class NotionBridge {
             for (final locked in [false, true])
               _Row.task(t, '', locked: locked).print: t.id,
       };
+      // An event can come back under another key, such as when its calendar is
+      // connected another way.
+      final eventTwins = <String, List<String>>{};
+      for (final e in eventRows?.all ?? const <CalendarEvent>[]) {
+        if (eventLinks.containsKey(e.key)) continue;
+        for (final locked in [false, true]) {
+          final print = _Row.event(e, '', locked: locked).print;
+          (eventTwins[print] ??= []).add(e.key!);
+        }
+      }
       // One item that a service refuses must not hold up all the others.
       Object? problem;
       var readAgain = false;
@@ -724,7 +734,14 @@ class NotionBridge {
         if (linked.contains(page.id) || page.done || !page.readable) continue;
         final theirs = page.row;
         final mark = page.mark;
-        if (theirs.title.isEmpty || (mark?.startsWith(_eventMark) ?? false)) {
+        if (theirs.title.isEmpty) continue;
+        if (mark?.startsWith(_eventMark) ?? false) {
+          if (eventTwins[theirs.print] case final keys? when keys.isNotEmpty) {
+            eventLinks[keys.removeLast()] = {
+              'page': page.id,
+              'print': theirs.print,
+            };
+          }
           continue;
         }
         final twin = twins.remove(theirs.print);

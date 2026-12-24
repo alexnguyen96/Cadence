@@ -373,17 +373,27 @@ class EventStore extends ChangeNotifier {
     _changed();
   }
 
-  /// Takes over what a calendar reported.
-  void merge(String source, CalendarInfo calendar, EventPull pull) {
+  /// The iPhone reads iCloud too, so events kept from one of these may come
+  /// back through the other.
+  static const _sameEvents = {'apple', 'icloud'};
+
+  /// Takes over what a calendar reported. Returns the keys of kept events that
+  /// came back under a new one.
+  Set<String> merge(String source, CalendarInfo calendar, EventPull pull) {
     final seen = <String>{};
+    final replaced = <String>{};
     final fresh = <String, String>{};
     // The same account can come back under other ids, through iOS or directly.
     String look(Json e) => '${e['title']}|${e['start']}|${e['end']}';
-    final kept = {
-      for (final e in _of(source))
-        if (e.value['kept'] == true && e.value['changed'] == null)
-          look(e.value): e.key,
-    };
+    final sources = _sameEvents.contains(source) ? _sameEvents : {source};
+    final kept = <String, List<String>>{};
+    for (final e in _events.entries) {
+      if (e.value['kept'] == true &&
+          e.value['changed'] == null &&
+          sources.contains(e.value['source'])) {
+        (kept[look(e.value)] ??= []).add(e.key);
+      }
+    }
     for (final event in pull.events) {
       final key = keyOf(source, event);
       seen.add(key);
@@ -416,10 +426,13 @@ class EventStore extends ChangeNotifier {
       };
       if (next['deleted'] == true) continue;
       if (old == null) fresh[look(next)] = key;
-      final twin = kept[look(next)];
-      if (twin != null && twin != key) {
+      final twins = kept[look(next)];
+      if (twins == null || twins.remove(key) || twins.isEmpty) continue;
+      final twin = twins.removeLast();
+      if (_events.containsKey(twin)) {
         _events.remove(twin);
         _passOn(twin, key);
+        replaced.add(twin);
       }
     }
     final gone = {
@@ -428,15 +441,17 @@ class EventStore extends ChangeNotifier {
             !seen.contains(e.key) &&
             e.value['kept'] != true &&
             (pull.gone.contains(e.value['id']) ||
+                pull.gone.contains('${e.value['id']}'.split('#').first) ||
                 (pull.isFull && _inside(e.value, pull.from, pull.to))))
           e.key,
     };
-    if (seen.isEmpty && gone.isEmpty) return;
+    if (seen.isEmpty && gone.isEmpty) return replaced;
     for (final key in gone) {
       // iCloud can give an event another id after its first sync.
       _passOn(key, fresh[look(_events.remove(key)!)]);
     }
     _changed();
+    return replaced;
   }
 
   static bool _inside(Json e, DateTime? from, DateTime? to) {
@@ -445,9 +460,28 @@ class EventStore extends ChangeNotifier {
         (to == null || start.isBefore(to));
   }
 
+  /// Other calendars take the place of these. Keeps their events until then,
+  /// and those that were only shown if they have reminders.
+  void handOver(String source, Set<String> calendars) {
+    for (final MapEntry(:key, value: entry) in _reminders.entries) {
+      final copy = (entry['event'] as Map?)?.cast<String, dynamic>();
+      if (copy == null ||
+          !key.startsWith('$source/') ||
+          !calendars.contains(copy['calendar'])) {
+        continue;
+      }
+      _events.putIfAbsent(key, () => {...copy, 'source': source});
+      entry.remove('event');
+    }
+    _keep(source, (e) => calendars.contains(e['calendar']));
+  }
+
   /// The calendar is disconnected. Its events now belong to the app.
-  void keep(String source) {
+  void keep(String source) => _keep(source, (_) => true);
+
+  void _keep(String source, bool Function(Json e) test) {
     for (final e in _of(source).toList()) {
+      if (!test(e.value)) continue;
       if (e.value['deleted'] == true) {
         _events.remove(e.key);
       } else {
@@ -463,6 +497,23 @@ class EventStore extends ChangeNotifier {
     _events.clear();
     _reminders.clear();
     _changed();
+  }
+
+  /// Removes kept events of calendars that are read another way now. What was
+  /// changed here stays. Returns the keys that are gone.
+  Set<String> eraseKept(String source, Set<String> calendars) {
+    final keys = {
+      for (final e in _of(source))
+        if (e.value['kept'] == true &&
+            e.value['own'] != true &&
+            e.value['changed'] == null &&
+            calendars.contains(e.value['calendar']))
+          e.key,
+    };
+    if (keys.isEmpty) return keys;
+    keys.forEach(_events.remove);
+    _changed();
+    return keys;
   }
 
   /// Removes events from the app only. Those no calendar has are left, and so

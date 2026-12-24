@@ -15,6 +15,9 @@ enum Secret {
 
   /// The address and app password of a CalDAV account, as JSON.
   caldav,
+
+  /// The same for the calendars of an Apple Account.
+  icloud,
 }
 
 /// Tokens live in the system's key storage, never in the app's data file or

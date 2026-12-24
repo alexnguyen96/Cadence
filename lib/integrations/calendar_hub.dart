@@ -6,9 +6,11 @@ import '../data/store.dart';
 import '../services/secrets.dart';
 import 'device_calendar.dart';
 import 'calendar_bridge.dart';
+import 'dav_client.dart';
 import 'event_store.dart';
 import 'google_calendar.dart';
 import 'google_tasks.dart';
+import 'icloud_calendar.dart';
 import 'steady.dart';
 import 'task_bridge.dart';
 
@@ -44,6 +46,10 @@ class CalendarHub extends ChangeNotifier {
   /// Replaces the network in tests.
   final http.Client? client;
 
+  /// Told which events are under another key now, or gone with a connection
+  /// that was replaced. The calendar still has them.
+  void Function(Set<String> keys)? onReplaced;
+
   static const calendarName = 'Cadence';
 
   final _backends = <String, CalendarBackend>{};
@@ -67,6 +73,9 @@ class CalendarHub extends ChangeNotifier {
   String? get systemGoogle => store.setting<String>('google_account');
 
   Future<void> start() async {
+    if (await secrets.read(Secret.icloud) case final saved?) {
+      _useICloud(CalDavAccount.decode(saved));
+    }
     if (device != null && store.setting<bool>('calendar_apple') == true) {
       _backends['apple'] = device!;
     }
@@ -99,6 +108,71 @@ class CalendarHub extends ChangeNotifier {
     store.setSetting('calendar_apple', true);
     _showAllByDefault('apple');
     await reload();
+  }
+
+  void _useICloud(CalDavAccount account) =>
+      _backends['icloud'] = ICloudCalendar(account, client: client);
+
+  /// Signs in to iCloud itself. [password] is one the user made for this app.
+  /// The first [sync] brings in the events.
+  Future<void> connectICloud(String email, String password) async {
+    final account = ICloudCalendar.account(email, password);
+    if (account.user.isEmpty || account.password.isEmpty) {
+      throw const IntegrationException('Enter your email and the password');
+    }
+    _useICloud(account);
+    await _loadCalendars('icloud', rethrowErrors: true);
+    await secrets.write(Secret.icloud, account.encode());
+    store.setSetting('import_icloud', true);
+    if (isConnected('apple')) {
+      await _takeOverDevice();
+    } else {
+      _showAllByDefault('icloud');
+    }
+    await reload();
+  }
+
+  /// Calendars of the device that Cadence reads from iCloud itself.
+  Set<String> _doubled = const {};
+
+  /// The iPhone's own connection has iCloud's calendars too. They must not
+  /// show up a second time, so everything about them goes to the new one.
+  Future<void> _takeOverDevice() async {
+    final before = calendarsOf('apple');
+    final shown = shownIn('apple');
+    await _loadCalendars('apple');
+    final hidden = {
+      for (final c in before)
+        if (_doubled.contains(c.id) && !shown.contains(c.id)) c.name,
+    };
+    if (store.setting<List>('calendars_icloud') == null) {
+      store.setSetting('calendars_icloud', [
+        for (final c in calendarsOf('icloud'))
+          if (c.name != calendarName && !hidden.contains(c.name)) c.id,
+      ]);
+    }
+    if (oneWay('apple')) store.setSetting('one_way_icloud', true);
+    final chosen = store.setting<String>('event_home');
+    for (final c in before) {
+      if (chosen != 'apple/${c.id}' || !_doubled.contains(c.id)) continue;
+      final same = calendarsOf('icloud').firstWhere((i) => i.name == c.name);
+      store.setSetting('event_home', 'icloud/${same.id}');
+    }
+    events.handOver('apple', _doubled);
+    for (final id in _doubled) {
+      _setCursor('apple', id, null);
+    }
+    final device = CalendarBridge(store, _backends['apple']!);
+    if (_doubled.contains(device.targetCalendar)) {
+      final tasks = calendarsOf('icloud')
+          .where((c) => c.name == calendarName && c.writable)
+          .firstOrNull;
+      if (tasks != null) {
+        // Every entry names its task, so none is made twice.
+        device.disconnect();
+        CalendarBridge(store, _backends['icloud']!).targetCalendar = tasks.id;
+      }
+    }
   }
 
   /// The client ID to sign in with: the one the user entered, or the app's own.
@@ -155,14 +229,20 @@ class CalendarHub extends ChangeNotifier {
       ..keep(id)
       ..follow(id);
     store.saveModule('import_$id', <String, dynamic>{});
-    if (id == 'google') {
-      final session = _googleTasks?.session;
-      _googleTasks = null;
-      store.setSetting('google_account', null);
-      await secrets.write(Secret.googleRefresh, null);
-      await session?.revoke();
-    } else {
-      store.setSetting('calendar_apple', false);
+    switch (id) {
+      case 'google':
+        final session = _googleTasks?.session;
+        _googleTasks = null;
+        store.setSetting('google_account', null);
+        await secrets.write(Secret.googleRefresh, null);
+        await session?.revoke();
+      case 'icloud':
+        store.setSetting('icloud_names', null);
+        await secrets.write(Secret.icloud, null);
+        // The device's own connection has these calendars again.
+        if (isConnected('apple')) await _loadCalendars('apple');
+      default:
+        store.setSetting('calendar_apple', false);
     }
     store.setSetting('calendars_$id', null);
     await reload();
@@ -170,11 +250,26 @@ class CalendarHub extends ChangeNotifier {
 
   Future<void> _loadCalendars(String id, {bool rethrowErrors = false}) async {
     try {
-      final found = await _backends[id]!.calendars();
-      _calendars[id] = [
-        for (final c in found)
-          if (id != 'apple' || c.account != systemGoogle) c,
-      ];
+      final found = [...await _backends[id]!.calendars()];
+      if (id == 'icloud') {
+        final names = [for (final c in found) c.name];
+        if (!listEquals(store.setting<List>('icloud_names'), names)) {
+          store.setSetting('icloud_names', names);
+        }
+      } else if (id == 'apple') {
+        // Kept, because iCloud may be out of reach when the app starts. Not
+        // every calendar the device calls iCloud is there: those the user only
+        // subscribed to are not.
+        final names = store.setting<List>('icloud_names') ?? const [];
+        _doubled = {
+          for (final c in found)
+            if (c.account == 'iCloud' && names.contains(c.name)) c.id,
+        };
+        found.removeWhere(
+          (c) => c.account == systemGoogle || _doubled.contains(c.id),
+        );
+      }
+      _calendars[id] = found;
       _errors.remove(id);
     } catch (e) {
       _errors[id] = describe(e);
@@ -203,7 +298,10 @@ class CalendarHub extends ChangeNotifier {
 
   void _showAllByDefault(String id) {
     if (store.setting<List>('calendars_$id') != null) return;
-    store.setSetting('calendars_$id', [for (final c in calendarsOf(id)) c.id]);
+    store.setSetting('calendars_$id', [
+      for (final c in calendarsOf(id))
+        if (c.name != calendarName) c.id,
+    ]);
   }
 
   Future<void> setShown(String id, String calendar, bool shown) async {
@@ -273,11 +371,15 @@ class CalendarHub extends ChangeNotifier {
     final next = <DateTime, List<CalendarEvent>>{};
     for (final e in _backends.entries.toList()) {
       if (imports(e.key)) continue;
+      // Without a connection at the start of the app they are still missing.
+      if (!_calendars.containsKey(e.key)) await _loadCalendars(e.key);
+      if (!_calendars.containsKey(e.key)) continue;
       final mirror = CalendarBridge(store, e.value).targetCalendar;
+      final shown = shownIn(e.key);
       // Mirrored tasks are already on screen as tasks.
       final ids = {
-        for (final c in shownIn(e.key))
-          if (c != mirror) c,
+        for (final c in calendarsOf(e.key))
+          if (c.id != mirror && shown.contains(c.id)) c.id,
       };
       if (ids.isEmpty) {
         events.follow(e.key);
@@ -340,6 +442,10 @@ class CalendarHub extends ChangeNotifier {
   }
 
   Future<void> _import(String id, ImportBackend backend) async {
+    if (!_calendars.containsKey(id)) {
+      await _loadCalendars(id);
+      if (errorOf(id) case final error?) throw IntegrationException(error);
+    }
     final generation = store.generation;
     bool stopped() =>
         store.generation != generation || _backends[id] != backend;
@@ -369,8 +475,14 @@ class CalendarHub extends ChangeNotifier {
       }
       final pull = await backend.pull(calendar.id, cursor, store.clock());
       if (stopped()) return;
-      events.merge(id, calendar, pull);
+      final replaced = events.merge(id, calendar, pull);
+      if (replaced.isNotEmpty) onReplaced?.call(replaced);
       _setCursor(id, calendar.id, pull.cursor);
+    }
+    if (id == 'icloud') {
+      // Everything is here, so what the device had of it is out of date.
+      final old = events.eraseKept('apple', _doubled);
+      if (old.isNotEmpty) onReplaced?.call(old);
     }
     if (problem != null) throw problem;
   }
@@ -490,6 +602,8 @@ class CalendarHub extends ChangeNotifier {
       return;
     }
     if (!mirrors(id)) {
+      // One may have been made elsewhere since the last look.
+      await _loadCalendars(id);
       final existing = calendarsOf(id)
           .where((c) => c.name == calendarName && c.writable)
           .firstOrNull;

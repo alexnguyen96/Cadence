@@ -11,6 +11,7 @@ import '../common/app_scope.dart';
 import '../common/art.dart';
 import '../common/kit.dart';
 import '../common/theme.dart';
+import '../tasks/task_detail.dart' show openLink;
 
 /// Services known to keep tasks over CalDAV, with their addresses.
 const _services = [
@@ -146,14 +147,57 @@ Future<void> _account(
   required String note,
 }) => showSheet<void>(
   context,
-  (_) => _AccountSheet(name: name, url: url, note: note),
+  (_) => _AccountSheet(
+    name: name,
+    url: url,
+    note: note,
+    connect: context.app.caldav.connect,
+  ),
 );
 
+/// Signs in to the calendars of an Apple Account. True once that worked.
+Future<bool> connectICloud(BuildContext context) async {
+  final hub = context.app.calendars;
+  await showSheet<void>(
+    context,
+    (_) => _AccountSheet(
+      name: 'iCloud',
+      url: 'https://caldav.icloud.com/',
+      note:
+          'Apple lets other apps in with a password made for each of them:\n\n'
+          '1. Sign in at account.apple.com.\n'
+          '2. Open Sign-In and Security, then App-Specific Passwords.\n'
+          '3. Create one named Cadence and paste it here.',
+      link: ('Open account.apple.com', 'https://account.apple.com/'),
+      userHint: 'Email of your Apple Account',
+      passwordHint: 'App-specific password',
+      connect: (a) => hub.connectICloud(a.user, a.password),
+    ),
+  );
+  return hub.isConnected('icloud');
+}
+
 class _AccountSheet extends StatefulWidget {
-  const _AccountSheet({required this.name, this.url, required this.note});
+  const _AccountSheet({
+    required this.name,
+    this.url,
+    required this.note,
+    this.link,
+    this.userHint = 'User name',
+    this.passwordHint = 'App password',
+    required this.connect,
+  });
   final String name;
   final String? url;
   final String note;
+
+  /// Where to get the password: what the button says and what it opens.
+  final (String, String)? link;
+  final String userHint;
+  final String passwordHint;
+
+  /// Checks the account and keeps it, or throws.
+  final Future<void> Function(CalDavAccount account) connect;
   @override
   State<_AccountSheet> createState() => _AccountSheetState();
 }
@@ -181,9 +225,9 @@ class _AccountSheetState extends State<_AccountSheet> {
     try {
       final address = CalDavAccount.address(_url.text);
       if (_user.text.trim().isEmpty || _password.text.isEmpty) {
-        throw const IntegrationException('Enter a user name and a password');
+        throw const IntegrationException('Fill in both fields');
       }
-      await context.app.caldav.connect(
+      await widget.connect(
         CalDavAccount(
           url: '$address',
           user: _user.text.trim(),
@@ -206,6 +250,12 @@ class _AccountSheetState extends State<_AccountSheet> {
     footer: BlockButton('Connect', busy: _busy, onPressed: _connect),
     children: [
       Text(widget.note, style: context.type.bodySmall),
+      if (widget.link case (final label, final address))
+        PlusAction(
+          label,
+          icon: LucideIcons.externalLink,
+          onPressed: () => openLink(context, address),
+        ),
       const Gap(12),
       if (widget.url == null) ...[
         TextField(
@@ -224,14 +274,14 @@ class _AccountSheetState extends State<_AccountSheet> {
               autocorrect: false,
               keyboardType: TextInputType.emailAddress,
               autofillHints: const [AutofillHints.username],
-              decoration: const InputDecoration(hintText: 'User name'),
+              decoration: InputDecoration(hintText: widget.userHint),
             ),
             const Gap(8),
             TextField(
               controller: _password,
               obscureText: true,
               autofillHints: const [AutofillHints.password],
-              decoration: const InputDecoration(hintText: 'App password'),
+              decoration: InputDecoration(hintText: widget.passwordHint),
               onSubmitted: (_) => _connect(),
             ),
           ],

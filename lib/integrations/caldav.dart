@@ -2,100 +2,24 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:xml/xml.dart';
 
 import '../core/ical.dart';
 import '../core/models.dart';
 import '../data/store.dart' show newUuid;
+import 'dav_client.dart';
 import 'integration_exception.dart';
-import 'steady.dart';
 import 'task_bridge.dart';
 
-/// An address, a user name and an app password.
-class CalDavAccount {
-  const CalDavAccount({
-    required this.url,
-    required this.user,
-    required this.password,
-    this.name = '',
-  });
-
-  final String url;
-  final String user;
-  final String password;
-
-  /// What to call it, such as `Nextcloud`.
-  final String name;
-
-  String encode() => jsonEncode({
-    'url': url,
-    'user': user,
-    'password': password,
-    'name': name,
-  });
-
-  static CalDavAccount decode(String text) {
-    final j = jsonDecode(text) as Map;
-    return CalDavAccount(
-      url: j['url'] as String,
-      user: j['user'] as String,
-      password: j['password'] as String,
-      name: j['name'] as String? ?? '',
-    );
-  }
-
-  /// Completes a typed address. A password never travels unencrypted, except
-  /// to a server in the user's own network.
-  static Uri address(String typed) {
-    var text = typed.trim();
-    if (!text.contains('://')) text = 'https://$text';
-    final uri = Uri.tryParse(text);
-    if (uri == null || uri.host.isEmpty) {
-      throw const IntegrationException('That is not a web address');
-    }
-    if (uri.scheme != 'https' &&
-        !(uri.scheme == 'http' && isPrivate(uri.host))) {
-      throw const IntegrationException(
-        'This address is not encrypted. Use one that starts with https://.',
-      );
-    }
-    return uri.path.isEmpty ? uri.replace(path: '/') : uri;
-  }
-
-  static bool isPrivate(String host) {
-    if (host == 'localhost' || host == '::1' || host.endsWith('.local')) {
-      return true;
-    }
-    final parts = host.split('.').map(int.tryParse).toList();
-    if (parts.length != 4 || parts.contains(null)) return false;
-    final (a, b) = (parts[0]!, parts[1]!);
-    return a == 10 ||
-        a == 127 ||
-        (a == 172 && b >= 16 && b < 32) ||
-        (a == 192 && b == 168) ||
-        // Tailscale and other carrier-grade ranges.
-        (a == 100 && b >= 64 && b < 128);
-  }
-}
+export 'dav_client.dart' show CalDavAccount;
 
 /// A calendar server: Nextcloud, Tasks.org, Fastmail, mailbox.org, Radicale
 /// and everything else that speaks RFC 4791.
 class CalDav implements TaskBackend {
-  CalDav(this.account, {http.Client? client})
-    : _client = client ?? http.Client(),
-      _root = CalDavAccount.address(account.url);
+  CalDav(CalDavAccount account, {http.Client? client})
+    : _dav = DavClient(account, client: client);
 
-  final CalDavAccount account;
-  final http.Client _client;
-  final Uri _root;
-  Uri? _home;
+  final DavClient _dav;
   final _cursors = <String, String?>{};
-
-  static const _dav = 'DAV:';
-  static const _cal = 'urn:ietf:params:xml:ns:caldav';
-  static const _names =
-      'xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" '
-      'xmlns:s="http://calendarserver.org/ns/"';
 
   @override
   String get id => 'caldav';
@@ -110,266 +34,30 @@ class CalDav implements TaskBackend {
   @override
   bool get takesAll => true;
 
-  void close() => _client.close();
-
-  // ------------------------------------------------------------------ http
-
-  /// The password only goes to the server itself or a sibling of it, which is
-  /// how larger providers split their hosts.
-  bool _trusted(Uri uri) {
-    String site(String host) {
-      final parts = host.split('.');
-      return parts.length < 2 || int.tryParse(parts.last) != null
-          ? host
-          : parts.sublist(parts.length - 2).join('.');
-    }
-
-    if (uri.scheme != _root.scheme && uri.scheme != 'https') return false;
-    return uri.host == _root.host || site(uri.host) == site(_root.host);
-  }
-
-  Future<http.Response> _send(
-    String method,
-    Uri uri, {
-    String? body,
-    Map<String, String> headers = const {},
-  }) async {
-    var target = uri;
-    for (var hop = 0; hop < 6; hop++) {
-      if (!_trusted(target)) {
-        throw IntegrationException(
-          'The server points to another site, ${target.host}. Enter that '
-          'address if you trust it.',
-        );
-      }
-      Future<http.Response> ask() {
-        final request = http.Request(method, target)
-          ..followRedirects = false
-          ..headers.addAll({
-            'Authorization':
-                'Basic ${base64Encode(utf8.encode('${account.user}:${account.password}'))}',
-            'User-Agent': 'Cadence',
-            if (body != null) 'Content-Type': 'application/xml; charset=utf-8',
-            ...headers,
-          });
-        if (body != null) request.bodyBytes = utf8.encode(body);
-        return answerTo(_client, request);
-      }
-
-      final http.Response response;
-      try {
-        response = const {'GET', 'PROPFIND', 'REPORT'}.contains(method)
-            ? await steady(ask)
-            : await ask();
-      } on TimeoutException {
-        throw const IntegrationException('The server does not answer');
-      } on http.ClientException catch (e) {
-        throw IntegrationException('No connection to the server: ${e.message}');
-      }
-      final next = response.headers['location'];
-      if (response.statusCode >= 300 && response.statusCode < 400) {
-        if (next == null) break;
-        target = target.resolve(next);
-        continue;
-      }
-      if (response.statusCode == 401) {
-        throw const IntegrationException(
-          'The server does not accept this name and password. Many services '
-          'need an app password instead of your normal one.',
-        );
-      }
-      return response;
-    }
-    throw const IntegrationException('The server keeps redirecting');
-  }
-
-  Never _fail(http.Response r) {
-    String? message;
-    try {
-      message = XmlDocument.parse(utf8.decode(r.bodyBytes))
-          .findAllElements('message', namespaceUri: 'http://sabredav.org/ns')
-          .firstOrNull
-          ?.innerText;
-    } catch (_) {}
-    final text =
-        'The server refused a request (${r.statusCode}'
-        '${message == null ? '' : ': $message'})';
-    throw r.statusCode >= 500
-        ? IntegrationException(text)
-        : RequestRefused(text, r.statusCode);
-  }
-
-  /// The properties of every resource in a multistatus answer.
-  Future<List<({Uri uri, Map<String, XmlElement> props})>> _query(
-    String method,
-    Uri uri,
-    String body, {
-    String depth = '0',
-  }) async {
-    final r = await _send(
-      method,
-      uri,
-      body: '<?xml version="1.0" encoding="utf-8"?>$body',
-      headers: {'Depth': depth},
-    );
-    if (r.statusCode != 207) _fail(r);
-    final XmlDocument doc;
-    try {
-      doc = XmlDocument.parse(utf8.decode(r.bodyBytes));
-    } on XmlException {
-      throw const IntegrationException('This is not a CalDAV server');
-    }
-    return [
-      for (final response in doc.findAllElements(
-        'response',
-        namespaceUri: _dav,
-      ))
-        (
-          uri: uri.resolve(
-            response.getElement('href', namespaceUri: _dav)!.innerText.trim(),
-          ),
-          props: {
-            for (final stat in response.findElements(
-              'propstat',
-              namespaceUri: _dav,
-            ))
-              if (stat
-                      .getElement('status', namespaceUri: _dav)
-                      ?.innerText
-                      .contains(' 200') ??
-                  true)
-                for (final prop
-                    in stat
-                            .getElement('prop', namespaceUri: _dav)
-                            ?.childElements ??
-                        const <XmlElement>[])
-                  prop.name.local: prop,
-          },
-        ),
-    ];
-  }
-
-  // ------------------------------------------------------------- discovery
-
-  static String? _href(XmlElement? e) =>
-      e?.findElements('href', namespaceUri: _dav).firstOrNull?.innerText.trim();
-
-  /// Finds the folder that holds the user's lists.
-  Future<Uri> _findHome() async {
-    if (_home != null) return _home!;
-    const ask =
-        '<d:propfind $_names><d:prop><d:current-user-principal/>'
-        '<c:calendar-home-set/><d:resourcetype/></d:prop></d:propfind>';
-    final starts = {
-      _root,
-      _root.resolve('/.well-known/caldav'),
-      // Nextcloud behind a proxy that does not forward the address above.
-      _root.replace(
-        path: '${_root.path.replaceFirst(RegExp(r'/+$'), '')}/remote.php/dav/',
-      ),
-    };
-    IntegrationException? problem;
-    for (final start in starts) {
-      try {
-        var uri = start;
-        for (var i = 0; i < 3; i++) {
-          final found = await _query('PROPFIND', uri, ask);
-          if (found.isEmpty) break;
-          final props = found.first.props;
-          final home = _href(props['calendar-home-set']);
-          if (home != null) return _home = found.first.uri.resolve(home);
-          if (_isList(props)) return _home = found.first.uri;
-          final principal = _href(props['current-user-principal']);
-          if (principal == null || uri.resolve(principal) == uri) break;
-          uri = uri.resolve(principal);
-        }
-      } on IntegrationException catch (e) {
-        // The first answer is about the address the user typed.
-        problem ??= e;
-        if (e.message.contains('password')) rethrow;
-      }
-    }
-    throw problem ??
-        const IntegrationException('No calendars found at this address');
-  }
-
-  static bool _isList(Map<String, XmlElement> props) =>
-      props['resourcetype']
-          ?.findElements('calendar', namespaceUri: _cal)
-          .isNotEmpty ??
-      false;
+  void close() => _dav.close();
 
   @override
-  Future<List<RemoteList>> lists() async {
-    const ask =
-        '<d:propfind $_names><d:prop><d:displayname/><d:resourcetype/>'
-        '<c:supported-calendar-component-set/>'
-        '<d:current-user-privilege-set/><s:getctag/></d:prop></d:propfind>';
-    final out = <RemoteList>[];
-    for (final r in await _query(
-      'PROPFIND',
-      await _findHome(),
-      ask,
-      depth: '1',
-    )) {
-      if (!_isList(r.props)) continue;
-      // Without the property a list takes everything.
-      final kinds = r.props['supported-calendar-component-set'];
-      if (kinds != null &&
-          !kinds.childElements.any((c) => c.getAttribute('name') == 'VTODO')) {
-        continue;
-      }
-      final rights = r.props['current-user-privilege-set'];
-      final writable =
-          rights == null ||
-          rights.descendantElements.any(
-            (e) =>
-                const {'write', 'write-content', 'all'}.contains(e.name.local),
-          );
-      final name = r.props['displayname']?.innerText.trim() ?? '';
-      _cursors['${r.uri}'] = r.props['getctag']?.innerText;
-      out.add(
-        RemoteList(
-          '${r.uri}',
-          name.isNotEmpty
-              ? name
-              : r.uri.pathSegments.where((s) => s.isNotEmpty).last,
-          writable: writable,
-        ),
-      );
-    }
-    return out;
-  }
-
-  static String _xml(String text) =>
-      const HtmlEscape(HtmlEscapeMode.element).convert(text);
+  Future<List<RemoteList>> lists() async => [
+    for (final l in await _dav.lists('VTODO'))
+      () {
+        _cursors['${l.uri}'] = l.tag;
+        return RemoteList('${l.uri}', l.name, writable: l.writable);
+      }(),
+  ];
 
   @override
   Future<RemoteList?> createList(String name) async {
-    final home = await _findHome();
-    final uri = home.replace(
-      path:
-          '${home.path.replaceFirst(RegExp(r'/+$'), '')}/cadence-${newUuid()}/',
-    );
-    final r = await _send(
-      'MKCALENDAR',
-      uri,
-      body:
-          '<?xml version="1.0" encoding="utf-8"?><c:mkcalendar $_names>'
-          '<d:set><d:prop><d:displayname>${_xml(name)}</d:displayname>'
-          '<c:supported-calendar-component-set><c:comp name="VTODO"/>'
-          '</c:supported-calendar-component-set></d:prop></d:set>'
-          '</c:mkcalendar>',
-    );
-    return r.statusCode == 201 ? RemoteList('$uri', name) : null;
+    final uri = await _dav.createList(name, 'VTODO');
+    return uri == null ? null : RemoteList('$uri', name);
   }
 
   @override
-  Future<void> renameList(String list, String name) => _query(
+  Future<void> renameList(String list, String name) => _dav.query(
     'PROPPATCH',
     Uri.parse(list),
-    '<d:propertyupdate $_names><d:set><d:prop><d:displayname>${_xml(name)}'
-        '</d:displayname></d:prop></d:set></d:propertyupdate>',
+    '<d:propertyupdate ${DavClient.names}><d:set><d:prop><d:displayname>'
+        '${DavClient.xml(name)}</d:displayname></d:prop></d:set>'
+        '</d:propertyupdate>',
   );
 
   // ----------------------------------------------------------------- tasks
@@ -389,51 +77,25 @@ class CalDav implements TaskBackend {
       );
     }
     final uri = Uri.parse(list);
-    final found = await _query(
-      'REPORT',
-      uri,
-      '<c:calendar-query $_names><d:prop><d:getetag/></d:prop><c:filter>'
-          '<c:comp-filter name="VCALENDAR"><c:comp-filter name="VTODO"/>'
-          '</c:comp-filter></c:filter></c:calendar-query>',
-      depth: '1',
+    final versions = await _dav.versions(uri, 'VTODO');
+    final files = await _dav.files(uri, [
+      for (final e in versions.entries)
+        if (known['${e.key}'] != e.value) e.key,
+    ]);
+    return (
+      changed: [for (final f in files) ?_task('${f.uri}', f.etag, f.data)],
+      present: {for (final uri in versions.keys) '$uri'},
+      cursor: tag,
     );
-    final present = <String>{};
-    final wanted = <Uri>[];
-    for (final r in found) {
-      final etag = r.props['getetag']?.innerText;
-      if (etag == null) continue;
-      present.add('${r.uri}');
-      if (known['${r.uri}'] != etag) wanted.add(r.uri);
-    }
-    final changed = <RemoteTask>[];
-    for (var i = 0; i < wanted.length; i += 50) {
-      final part = wanted.skip(i).take(50);
-      for (final r in await _query(
-        'REPORT',
-        uri,
-        '<c:calendar-multiget $_names><d:prop><d:getetag/><c:calendar-data/>'
-            '</d:prop>${part.map((u) => '<d:href>${_xml(u.path)}</d:href>').join()}'
-            '</c:calendar-multiget>',
-        depth: '1',
-      )) {
-        final data = r.props['calendar-data']?.innerText;
-        if (data == null) continue;
-        final task = _task('${r.uri}', r.props['getetag']?.innerText, data);
-        if (task != null) changed.add(task);
-      }
-    }
-    return (changed: changed, present: present, cursor: tag);
   }
 
   @override
   Future<RemoteTask?> read(String list, String id) async {
-    final r = await _send('GET', Uri.parse(id));
-    if (r.statusCode == 404 || r.statusCode == 410) return null;
-    if (r.statusCode != 200) _fail(r);
-    return _task(id, r.headers['etag'], utf8.decode(r.bodyBytes));
+    final file = await _dav.read(Uri.parse(id));
+    return file == null ? null : _task(id, file.etag, file.data);
   }
 
-  static RemoteTask? _task(String id, String? etag, String data) {
+  static RemoteTask? _task(String id, String etag, String data) {
     final ICal file;
     try {
       file = ICal.parse(data);
@@ -446,7 +108,7 @@ class CalDav implements TaskBackend {
     return RemoteTask(
       id: id,
       uid: uid,
-      version: etag ?? '',
+      version: etag,
       taskId: todo['X-CADENCE-ID']?.value,
       fields: _fields(todo),
       handle: file,
@@ -586,16 +248,9 @@ class CalDav implements TaskBackend {
     ICal file,
     Map<String, String> condition,
   ) async {
-    final r = await _send(
-      'PUT',
-      uri,
-      body: '$file',
-      headers: {'Content-Type': 'text/calendar; charset=utf-8', ...condition},
-    );
-    if (r.statusCode == 412) throw const RemoteConflict();
-    if (r.statusCode >= 300) _fail(r);
-    // Without an ETag the server changed something; it is read again later.
-    return _task('$uri', r.headers['etag'], '$file')!;
+    final version = await _dav.write(uri, '$file', condition);
+    if (version == null) throw const RemoteConflict();
+    return _task('$uri', version, '$file')!;
   }
 
   @override
@@ -638,12 +293,7 @@ class CalDav implements TaskBackend {
   }
 
   @override
-  Future<void> delete(String list, String id) async {
-    final r = await _send('DELETE', Uri.parse(id));
-    if (r.statusCode >= 300 && r.statusCode != 404 && r.statusCode != 410) {
-      _fail(r);
-    }
-  }
+  Future<void> delete(String list, String id) => _dav.delete(Uri.parse(id));
 }
 
 /// Signs in to Nextcloud in the browser. The app never sees the real password

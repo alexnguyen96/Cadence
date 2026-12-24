@@ -180,7 +180,7 @@ class Services {
   /// Leaves nothing behind but the choice of theme and similar settings.
   Future<void> eraseAll() async {
     await leave();
-    for (final id in ['google', 'apple']) {
+    for (final id in ['google', 'icloud', 'apple']) {
       if (calendars.isConnected(id)) await calendars.disconnect(id);
     }
     if (notion.hasToken) await notion.disconnect();
@@ -380,7 +380,9 @@ class NotionLink extends ChangeNotifier {
     this.events,
     this.calendars, {
     NotionApi Function(String token)? open,
-  }) : _open = open ?? NotionApi.new;
+  }) : _open = open ?? NotionApi.new {
+    calendars.onReplaced = _eventsReplaced;
+  }
 
   final AppStore store;
   final SecretStore secrets;
@@ -441,6 +443,13 @@ class NotionLink extends ChangeNotifier {
 
   /// Ends a run that is under way.
   void stop() => _run?.stop();
+
+  /// The rows of these events belong to others now, which the next run finds.
+  void _eventsReplaced(Set<String> keys) {
+    stop();
+    NotionBridge.forgetEvents(store, keys);
+    _again = _busy;
+  }
 
   Future<void> disconnect() async {
     stop();

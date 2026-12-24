@@ -104,7 +104,8 @@ abstract interface class CalendarBackend {
 typedef EventPull = ({
   List<CalendarEvent> events,
 
-  /// Ids of events that were deleted.
+  /// Ids of events that were deleted. One without the part behind its `#`
+  /// means all repeats of that event that are not in [events].
   Set<String> gone,
 
   /// Whether [events] is everything between [from] and [to].

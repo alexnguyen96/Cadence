@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:timezone/data/latest_10y.dart' as tzdata;
+import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'date_parser.dart';
@@ -128,38 +128,156 @@ class ICal {
   }
 }
 
-/// A date with or without a time, in local wall-clock time.
-typedef ICalTime = ({DateTime at, bool timed});
+/// The clock of one place. Times on it are carried in UTC dates, because those
+/// have every hour of every day.
+abstract class ICalZone {
+  const ICalZone();
 
-bool _zonesLoaded = false;
+  /// The moment at which this clock shows [wall].
+  DateTime moment(DateTime wall);
 
-ICalTime? icalTime(ICalProp? prop) {
-  final m = RegExp(r'^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$')
-      .firstMatch(prop?.value.trim() ?? '');
-  if (m == null) return null;
-  int n(int group) => int.parse(m[group] ?? '0');
-  if (m[4] == null) return (at: DateTime(n(1), n(2), n(3)), timed: false);
-  if (m[7] != null) {
-    final utc = DateTime.utc(n(1), n(2), n(3), n(4), n(5));
-    return (at: utc.toLocal(), timed: true);
-  }
-  final zone = prop!.param('TZID');
-  if (zone != null) {
-    if (!_zonesLoaded) {
+  /// What this clock shows at [moment].
+  DateTime wall(DateTime moment);
+
+  /// Wherever the user is.
+  static const ICalZone here = _Here();
+  static const ICalZone utc = _Utc();
+
+  static bool _isLoaded = false;
+
+  /// Null for a name that is not in the time zone database.
+  static ICalZone? named(String name) {
+    if (!_isLoaded) {
       tzdata.initializeTimeZones();
-      _zonesLoaded = true;
+      _isLoaded = true;
     }
-    final location = tz.timeZoneDatabase.locations[zone];
-    if (location != null) {
-      final at = tz.TZDateTime(location, n(1), n(2), n(3), n(4), n(5));
-      return (
-        at: DateTime.fromMillisecondsSinceEpoch(at.millisecondsSinceEpoch),
-        timed: true,
-      );
-    }
+    final location = tz.timeZoneDatabase.locations[name];
+    return location == null ? null : _Place(location);
   }
-  return (at: DateTime(n(1), n(2), n(3), n(4), n(5)), timed: true);
+
+  static DateTime _numbers(DateTime d) =>
+      DateTime.utc(d.year, d.month, d.day, d.hour, d.minute, d.second);
 }
+
+class _Here extends ICalZone {
+  const _Here();
+  @override
+  DateTime moment(DateTime wall) => DateTime(
+    wall.year,
+    wall.month,
+    wall.day,
+    wall.hour,
+    wall.minute,
+    wall.second,
+  );
+  @override
+  DateTime wall(DateTime moment) => ICalZone._numbers(moment.toLocal());
+}
+
+class _Utc extends ICalZone {
+  const _Utc();
+  @override
+  DateTime moment(DateTime wall) => wall.toLocal();
+  @override
+  DateTime wall(DateTime moment) => ICalZone._numbers(moment.toUtc());
+}
+
+class _Place extends ICalZone {
+  const _Place(this.location);
+  final tz.Location location;
+  @override
+  DateTime moment(DateTime wall) => DateTime.fromMillisecondsSinceEpoch(
+    tz.TZDateTime(
+      location,
+      wall.year,
+      wall.month,
+      wall.day,
+      wall.hour,
+      wall.minute,
+      wall.second,
+    ).millisecondsSinceEpoch,
+  );
+  @override
+  DateTime wall(DateTime moment) =>
+      ICalZone._numbers(tz.TZDateTime.from(moment, location));
+}
+
+/// A date, or a time on the clock of a zone.
+class ICalTime {
+  ICalTime(
+    this.wall, {
+    required this.timed,
+    this.zone = ICalZone.here,
+    this.zoneName,
+  });
+
+  final DateTime wall;
+  final bool timed;
+  final ICalZone zone;
+
+  /// What the file calls the zone.
+  final String? zoneName;
+
+  late final _moment = zone.moment(wall);
+
+  /// In local time, to the minute.
+  late final DateTime at = timed
+      ? DateTime(
+          _moment.year,
+          _moment.month,
+          _moment.day,
+          _moment.hour,
+          _moment.minute,
+        )
+      : DateTime(wall.year, wall.month, wall.day);
+
+  /// The same for one moment, whatever zone it is written in.
+  late final stamp = !timed
+      ? icalDate(wall)
+      : zone == ICalZone.here
+      ? icalFloating(wall)
+      : icalUtc(_moment);
+
+  /// Another time, written the way this one is.
+  ICalTime on(DateTime wall) =>
+      ICalTime(wall, timed: timed, zone: zone, zoneName: zoneName);
+
+  ICalProp prop(String name) => !timed
+      ? ICalProp(name, icalDate(wall), 'VALUE=DATE')
+      : zone == ICalZone.utc
+      ? ICalProp(name, '${icalFloating(wall)}Z')
+      : ICalProp(
+          name,
+          icalFloating(wall),
+          zoneName == null ? '' : 'TZID=$zoneName',
+        );
+
+  static ICalTime? parse(
+    String value, {
+    String? zoneName,
+    ICalZone? Function(String name) zoneOf = ICalZone.named,
+  }) {
+    final m = RegExp(r'^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$')
+        .firstMatch(value.trim());
+    if (m == null) return null;
+    int n(int group) => int.parse(m[group] ?? '0');
+    final wall = DateTime.utc(n(1), n(2), n(3), n(4), n(5), n(6));
+    if (m[4] == null) return ICalTime(wall, timed: false);
+    if (m[7] != null) return ICalTime(wall, timed: true, zone: ICalZone.utc);
+    return ICalTime(
+      wall,
+      timed: true,
+      zone: zoneName == null
+          ? ICalZone.here
+          : zoneOf(zoneName) ?? ICalZone.here,
+      zoneName: zoneName,
+    );
+  }
+}
+
+ICalTime? icalTime(ICalProp? prop) => prop == null
+    ? null
+    : ICalTime.parse(prop.value, zoneName: prop.param('TZID'));
 
 String icalDate(DateTime d) => isoDate(d).replaceAll('-', '');
 String icalFloating(DateTime d) =>

@@ -27,6 +27,9 @@ abstract final class Device {
   static bool get takesGoogleClient => isIPhone || isMac;
   static bool get hasGoogle => hasCalendars || takesGoogleClient;
 
+  /// iCloud refuses connections from web pages.
+  static bool get hasICloud => !isWeb;
+
   static String get calendars =>
       isAndroid ? 'Calendars on this phone' : 'Apple Calendar';
 

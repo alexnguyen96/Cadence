@@ -84,14 +84,10 @@ void main() {
   test('due dates in every form', () {
     ICalTime? at(String line) =>
         icalTime(ICal.parse('BEGIN:VTODO\n$line\nEND:VTODO')['DUE']);
-    expect(at('DUE;VALUE=DATE:20270115'), (
-      at: DateTime(2027, 1, 15),
-      timed: false,
-    ));
-    expect(at('DUE:20270115T093000'), (
-      at: DateTime(2027, 1, 15, 9, 30),
-      timed: true,
-    ));
+    final day = at('DUE;VALUE=DATE:20270115')!;
+    expect((day.at, day.timed), (DateTime(2027, 1, 15), false));
+    final time = at('DUE:20270115T093000')!;
+    expect((time.at, time.timed), (DateTime(2027, 1, 15, 9, 30), true));
     expect(
       at('DUE:20270115T093000Z')!.at.toUtc(),
       DateTime.utc(2027, 1, 15, 9, 30),

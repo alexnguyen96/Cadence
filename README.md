@@ -21,7 +21,7 @@ Not created by, affiliated with, or supported by Doist.
   goals and achievements.
 - **More:** habits, status board, priority matrix, timeline and history.
 - **Connections:** Nextcloud, Tasks.org and other CalDAV services, Google
-  Calendar and Google Tasks, Apple Calendar, and Notion.
+  Calendar and Google Tasks, iCloud and Apple Calendar, and Notion.
 - **Privacy:** optional encryption with your own key, app lock, hidden
   notifications, and no analytics.
 - **E-ink:** the Android app is made for e-ink screens first and has a switch
@@ -85,7 +85,7 @@ exported backups are switched separately.
 | Todoist | Task titles, descriptions, comments, project and section names | Dates, repeats, priorities, labels, filters, files, shared projects, when you did what |
 | Notion | Titles, projects, labels, calendar names | Dates, priority, Done, task or event |
 | CalDAV | Titles, notes, labels, list names | Dates, repeats, priority, done |
-| Google and Apple Calendar | Titles, with **Only write "Busy"** | Times |
+| Google, iCloud and Apple Calendar | Titles of tasks, with **Only write "Busy"** | Times, and your events |
 
 - **Losing the recovery code loses the text.** Nobody can restore it.
 - Other apps on the same account, including Todoist's own, only show 🔒. Their
@@ -180,8 +180,8 @@ time, because it is not signed with a paid Apple account. Choose **Open Anyway**
 under **System Settings, Privacy & Security**.
 
 Q or Command N adds a task, / or Command F searches, Command 1 to 4 changes the
-tab. The Mac's own calendars are not available; use Google Calendar with your
-client ID.
+tab. The Mac's own calendars are not available; sign in to iCloud instead, or to
+Google Calendar with your client ID.
 
 ### Web
 
@@ -192,7 +192,7 @@ put the files of `Cadence-web` at the root of any HTTPS server.
 
 Browsers limit what a page may do:
 
-- Notifications, the app lock and Google Calendar are not available.
+- Notifications, the app lock, iCloud and Google Calendar are not available.
 - Nextcloud and most CalDAV servers refuse connections from web pages.
 - Only one tab can be open at a time.
 
@@ -254,6 +254,24 @@ years, and open Google Tasks, and syncs changes both ways. Your own tasks go to
 a calendar named Cadence. After disconnecting, everything stays in Cadence and
 can still be edited there. **Delete Google Calendar data** removes it from
 Cadence at any time and leaves Google's copy alone.
+
+**iCloud Calendar.** Works on the iPhone, Android and Mac. Apple lets other apps
+in with a password made for each of them, which needs two-factor authentication:
+
+1. Sign in at [account.apple.com](https://account.apple.com/), open **Sign-In and
+   Security**, then **App-Specific Passwords**, and create one named Cadence.
+2. In Cadence choose **Sign in to iCloud** and enter the email of your Apple
+   Account and that password. You can revoke it on the same page.
+
+Cadence brings in all past events and those of the next two years, and syncs
+changes both ways. Of a repeating event, an edit or deletion changes only that
+one repeat. Invitations from others cannot be edited. **Put my tasks in this
+calendar** adds a calendar named Cadence. Calendars you only subscribe to are not
+part of this.
+
+If the iPhone's own Apple Calendar is connected too, the calendars of iCloud move
+to this connection with their reminders and settings, so nothing shows up twice.
+Cadence recognizes them by their names.
 
 **Apple Calendar, or Calendars on this phone.** Allow access when asked. This
 covers every account in the phone's settings, such as iCloud, Outlook or DAVx5,

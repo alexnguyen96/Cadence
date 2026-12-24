@@ -34,13 +34,16 @@ class IntegrationsScreen extends StatelessWidget {
           const _CalDavCard(),
           const Gap(14),
           if (Device.hasGoogle) ...[const _GoogleCard(), const Gap(14)],
+          if (Device.hasICloud) ...[const _ICloudCard(), const Gap(14)],
           if (app.calendars.device != null) ...[
             _CalendarCard(
               id: 'apple',
               name: Device.calendars,
-              about:
-                  'Every account in the settings of this $deviceName, such as '
-                  '${Device.isAndroid ? 'Google, Outlook and DAVx5' : 'iCloud and Outlook'}.',
+              about: Device.isIPhone && app.calendars.isConnected('icloud')
+                  ? 'The other accounts in the settings of this $deviceName, '
+                        'such as Outlook. iCloud is connected on its own.'
+                  : 'Every account in the settings of this $deviceName, such '
+                        'as ${Device.isAndroid ? 'Google, Outlook and DAVx5' : 'iCloud and Outlook'}.',
               connect: app.calendars.connectDevice,
               brand: Device.isAndroid ? null : const Brand('apple'),
             ),
@@ -360,6 +363,37 @@ class _GoogleCard extends StatelessWidget {
   }
 }
 
+/// The calendars of an Apple Account, read from iCloud itself.
+class _ICloudCard extends StatelessWidget {
+  const _ICloudCard();
+
+  static Future<void> _connect(BuildContext context) async {
+    final app = context.app;
+    if (!await connectICloud(context)) return;
+    await app.calendars.sync();
+    await app.calendars.reload();
+    app.bridgeSoon();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hub = context.app.calendars;
+    return _CalendarCard(
+      id: 'icloud',
+      name: 'iCloud Calendar',
+      brand: const Brand('icloud'),
+      about: !hub.isConnected('icloud')
+          ? 'Brings your events into Cadence straight from iCloud, on every '
+                'device. You need a password that you make for Cadence.'
+          : hub.oneWay('icloud')
+          ? 'Events come in one way, straight from iCloud.'
+          : 'Events sync both ways, straight with iCloud.',
+      action: 'Sign in to iCloud',
+      connect: () => _connect(context),
+    );
+  }
+}
+
 class _GoogleWays extends StatelessWidget {
   const _GoogleWays({this.own, this.system});
   final Future<void> Function()? own;
@@ -535,8 +569,11 @@ class _NotionCardState extends State<_NotionCard> {
     await notion.choose(chosen!);
   }
 
-  static String _nameOf(String source) =>
-      source == 'google' ? 'Google Calendar' : Device.calendars;
+  static String _nameOf(String source) => switch (source) {
+    'google' => 'Google Calendar',
+    'icloud' => 'iCloud Calendar',
+    _ => Device.calendars,
+  };
 
   List<Widget> _eventLines(BuildContext context) {
     final notion = context.app.notion;

@@ -322,7 +322,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
           ),
           (
             LucideIcons.database,
-            'Notion and Google',
+            'Notion, Google and iCloud',
             'Can read what is synced with them. Notion entries can be locked, '
                 'calendar titles can be hidden.',
           ),
