@@ -128,7 +128,7 @@ they count again, until the third time a date was cleared for the same task
 Events from calendars are filled with a pale tone of their color and have a
 solid left edge. Tasks have the same edge in their project color and neither a
 fill nor an outline: among the hours the edge is as long as the task takes, and
-the words float beside it. Future repeats are faded and cannot be dragged.
+the words float beside the middle of it. Future repeats are faded and cannot be dragged.
 Holding picks up a task, which snaps to 15 minutes. Dropping a task in the
 all-day row removes its time. Events change length by the handle at their lower
 edge, in steps of 15 minutes; tasks have none.

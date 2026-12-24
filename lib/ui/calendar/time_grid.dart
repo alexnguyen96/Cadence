@@ -688,8 +688,8 @@ class _AllDaySlot extends StatelessWidget {
   }
 }
 
-/// A task among the hours: a bar as long as the task takes, and its words.
-/// Nothing encloses them; the lines of the hours only stop at the words.
+/// A task among the hours: a bar as long as the task takes, and its words at
+/// the middle of it. Nothing encloses them; the lines of the hours only stop at the words.
 class _Floating extends StatelessWidget {
   const _Floating({required this.bar, required this.child});
   final BorderSide bar;
@@ -701,7 +701,7 @@ class _Floating extends StatelessWidget {
     // Leaves the line of the hour the task begins with.
     padding: const EdgeInsets.only(top: 1),
     clipBehavior: Clip.hardEdge,
-    alignment: Alignment.topLeft,
+    alignment: Alignment.centerLeft,
     decoration: BoxDecoration(border: Border(left: bar)),
     child: ColoredBox(
       color: context.ink.canvas,
