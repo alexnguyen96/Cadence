@@ -157,6 +157,10 @@ class Settings extends ChangeNotifier {
   void arrange(String page, List<Enum> rows) =>
       _set('rows:$page', [for (final r in rows) r.name]);
 
+  /// Whether the tabs have their names below the icons.
+  bool get tabNames => _get('tabNames', true);
+  set tabNames(bool v) => _set('tabNames', v);
+
   // Player
   PlayerLook get look => _name('look', PlayerLook.values, PlayerLook.match);
   set look(PlayerLook v) => _set('look', v.name);

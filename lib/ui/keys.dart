@@ -31,7 +31,7 @@ class Keys {
     ('N', 'Up next and chapters'),
     ('P', 'Open the player'),
     ('/', 'Search'),
-    ('1 to 5', 'Home to Search'),
+    ('1 to 5', 'The tabs, in their order'),
     ('R', 'Look for what is new'),
     ('Esc', 'Go back'),
     ('?', 'This list'),
@@ -106,9 +106,7 @@ class Keys {
       LogicalKeyboardKey.digit4,
       LogicalKeyboardKey.digit5,
     ];
-    if (!shift && tabs.contains(k)) {
-      return _do(() => Home.show(tabs.indexOf(k)));
-    }
+    if (!shift && tabs.contains(k)) return Home.showAt(tabs.indexOf(k));
     return switch (k) {
       LogicalKeyboardKey.escape => Home.back(),
       LogicalKeyboardKey.keyR => _do(app.refresh),
@@ -122,7 +120,7 @@ class Keys {
   }
 
   static void _search() {
-    Home.show(4);
+    Home.show(HomeTab.search);
     SearchPage.ask();
   }
 

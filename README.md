@@ -17,6 +17,8 @@ under [AGPL-3.0-only](LICENSE).
   **Settings, Sections**. Your smart scopes and playlists are there too. **Show
   All** has every book, sorted as you like, with a series as one if you want that.
   Look at all servers together, at one, or at one of its libraries.
+- **Your own tabs.** Put them in order, hide those you do not need, and leave out
+  the names below the icons, under **Settings, Tabs**.
 - **Search.** Books, audiobooks, podcasts and each of your servers have a section
   of their own. Open one to look only at titles, authors, narrators, series,
   genres, episodes and so on.

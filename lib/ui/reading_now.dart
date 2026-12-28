@@ -92,7 +92,7 @@ class ReadingNow extends StatelessWidget {
                     'The book you open appears here.',
                     icon: CupertinoIcons.book,
                     action: 'Go to Books',
-                    onAction: () => Home.show(1),
+                    onAction: () => Home.show(HomeTab.books),
                   ),
                 for (final x in app.settings.arranged(
                   'now',

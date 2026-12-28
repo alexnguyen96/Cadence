@@ -165,6 +165,11 @@ class _Root extends StatelessWidget {
                 s.theme,
                 (v) => s.theme = v,
               ),
+            GroupRow(
+              'Tabs',
+              about: 'Which ones show, their order and names',
+              onTap: () => push(context, const TabsPage()),
+            ),
             SwitchRow('Paper Mode', s.paper, (v) => s.paper = v),
             if (s.paper)
               Pick(

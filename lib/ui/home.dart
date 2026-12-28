@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../core/models.dart';
+import '../data/settings.dart';
 import 'discover_page.dart';
 import 'episode_lists.dart';
 import 'library_page.dart';
@@ -18,47 +19,48 @@ import 'settings_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-typedef _Tab = ({String title, IconData icon, IconData open, Widget page});
+/// The tabs, in the order they have from the start.
+enum HomeTab {
+  home(
+    'Home',
+    CupertinoIcons.square_stack,
+    CupertinoIcons.square_stack_fill,
+    ReadingNow(),
+  ),
+  books('Books', CupertinoIcons.book, CupertinoIcons.book_fill, LibraryPage()),
+  audiobooks(
+    'Audiobooks',
+    CupertinoIcons.headphones,
+    CupertinoIcons.headphones,
+    LibraryPage(audio: true),
+  ),
+  podcasts(
+    'Podcasts',
+    CupertinoIcons.antenna_radiowaves_left_right,
+    CupertinoIcons.antenna_radiowaves_left_right,
+    PodcastsPage(),
+  ),
+  search('Search', CupertinoIcons.search, CupertinoIcons.search, SearchPage());
 
-const List<_Tab> _tabs = [
-  (
-    title: 'Home',
-    icon: CupertinoIcons.square_stack,
-    open: CupertinoIcons.square_stack_fill,
-    page: ReadingNow(),
-  ),
-  (
-    title: 'Books',
-    icon: CupertinoIcons.book,
-    open: CupertinoIcons.book_fill,
-    page: LibraryPage(),
-  ),
-  (
-    title: 'Audiobooks',
-    icon: CupertinoIcons.headphones,
-    open: CupertinoIcons.headphones,
-    page: LibraryPage(audio: true),
-  ),
-  (
-    title: 'Podcasts',
-    icon: CupertinoIcons.antenna_radiowaves_left_right,
-    open: CupertinoIcons.antenna_radiowaves_left_right,
-    page: PodcastsPage(),
-  ),
-  (
-    title: 'Search',
-    icon: CupertinoIcons.search,
-    open: CupertinoIcons.search,
-    page: SearchPage(),
-  ),
-];
+  const HomeTab(this.label, this.icon, this.open, this.page);
+  final String label;
+  final IconData icon, open;
+  final Widget page;
 
-const _Tab _settings = (
-  title: 'Settings',
-  icon: CupertinoIcons.gear,
-  open: CupertinoIcons.gear,
-  page: SizedBox(),
-);
+  /// What their order and the hidden ones are kept under.
+  static const key = 'tabs';
+
+  /// The ones that are shown, in someone's own order. The settings cannot be
+  /// opened from the search, so it is never left alone.
+  static List<HomeTab> shown(Settings s) {
+    final hidden = s.hiddenRows;
+    final out = [
+      for (final p in s.arranged(key, values))
+        if (!hidden.contains('$key:${p.name}')) p,
+    ];
+    return out.any((p) => p != search) ? out : values;
+  }
+}
 
 /// The tabs, each with its own way back, and the player above them.
 class Home extends StatefulWidget {
@@ -70,7 +72,7 @@ class Home extends StatefulWidget {
   /// Opens a page in the tab that is showing.
   static void open(Widget page) {
     final s = _key.currentState;
-    final navigator = s?._navigators[s._tab].currentState;
+    final navigator = s?._navigators[s._tab.index].currentState;
     if (navigator != null) unawaited(push(navigator.context, page));
   }
 
@@ -84,7 +86,15 @@ class Home extends StatefulWidget {
     return true;
   }
 
-  static void show(int tab) => _key.currentState?._show(tab);
+  static void show(HomeTab tab) => _key.currentState?._show(tab);
+
+  /// Shows the tab at a place in the row. False when there are not as many.
+  static bool showAt(int i) {
+    final s = _key.currentState;
+    if (s == null || i >= s._shown.length) return false;
+    s._show(s._shown[i]);
+    return true;
+  }
 
   /// Where the tabs are, once they are on the screen.
   static BuildContext? get context => _key.currentContext;
@@ -97,14 +107,19 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  int _tab = 0;
-  final _seen = {0};
-  final _navigators = [for (final _ in _tabs) GlobalKey<NavigatorState>()];
-  final _firsts = [for (final _ in _tabs) GlobalKey()];
+  Settings? _settings;
+  List<HomeTab> _shown = HomeTab.values;
+  bool _names = true;
+  HomeTab _tab = HomeTab.home;
+  final _seen = <HomeTab>{};
+  final _navigators = [
+    for (final _ in HomeTab.values) GlobalKey<NavigatorState>(),
+  ];
+  final _firsts = [for (final _ in HomeTab.values) GlobalKey()];
 
   /// What each tab shows on top, by the names the sidebar gave.
   late final _tops = [
-    for (final _ in _tabs)
+    for (final _ in HomeTab.values)
       _Top(
         () => WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) setState(() {});
@@ -112,18 +127,50 @@ class _HomeState extends State<Home> {
       ),
   ];
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_settings != null) return;
+    final s = _settings = App.of(context).settings..addListener(_arranged);
+    _shown = HomeTab.shown(s);
+    _names = s.tabNames;
+    _open(_shown.first);
+  }
+
+  @override
+  void dispose() {
+    _settings?.removeListener(_arranged);
+    super.dispose();
+  }
+
+  /// The tabs may have been put in order, or one of them hidden.
+  void _arranged() {
+    final now = HomeTab.shown(_settings!), names = _settings!.tabNames;
+    if (listEquals(now, _shown) && names == _names) return;
+    setState(() {
+      if (_shown.contains(_tab) && !now.contains(_tab)) _open(now.first);
+      _shown = now;
+      _names = names;
+    });
+  }
+
+  void _open(HomeTab tab) {
+    _tab = tab;
+    _seen.add(tab);
+  }
+
   bool _back() {
-    final navigator = _navigators[_tab].currentState;
+    final navigator = _navigators[_tab.index].currentState;
     if (navigator == null || !navigator.canPop()) return false;
     unawaited(navigator.maybePop());
     return true;
   }
 
   /// Shows a page of the sidebar: in its tab, with nothing in between.
-  void _go(int tab, String name, Widget page) {
-    if (tab == _tab && _tops[tab].name == name) return;
+  void _go(HomeTab tab, String name, Widget page) {
+    if (tab == _tab && _tops[tab.index].name == name) return;
     void open() {
-      final navigator = _navigators[tab].currentState;
+      final navigator = _navigators[tab.index].currentState;
       if (navigator == null) return;
       navigator.popUntil((r) => r.isFirst);
       unawaited(push(navigator.context, page, name: name));
@@ -131,31 +178,25 @@ class _HomeState extends State<Home> {
 
     if (tab == _tab) return open();
     final seen = _seen.contains(tab);
-    setState(() {
-      _tab = tab;
-      _seen.add(tab);
-    });
+    setState(() => _open(tab));
     if (seen) return open();
     WidgetsBinding.instance.addPostFrameCallback((_) => open());
   }
 
-  void _show(int tab) {
+  void _show(HomeTab tab) {
     if (tab == _tab) {
-      final navigator = _navigators[tab].currentState;
+      final navigator = _navigators[tab.index].currentState;
       return navigator?.canPop() ?? false
           ? navigator!.popUntil((r) => r.isFirst)
           : _toTop(tab);
     }
     unawaited(HapticFeedback.selectionClick());
-    setState(() {
-      _tab = tab;
-      _seen.add(tab);
-    });
+    setState(() => _open(tab));
   }
 
   /// Back up to where the page of a tab begins.
-  void _toTop(int tab) {
-    final page = _firsts[tab].currentContext;
+  void _toTop(HomeTab tab) {
+    final page = _firsts[tab.index].currentContext;
     final list = page == null ? null : PrimaryScrollController.maybeOf(page);
     if (list == null || !list.hasClients) return;
     final at = list.positions.last;
@@ -180,12 +221,12 @@ class _HomeState extends State<Home> {
         data: MediaQuery.of(context).copyWith(padding: padding, size: size),
         child: Stack(
           children: [
-            for (final (i, t) in _tabs.indexed)
-              if (_seen.contains(i))
+            for (final (i, t) in HomeTab.values.indexed)
+              if (_seen.contains(t))
                 Offstage(
-                  offstage: i != _tab,
+                  offstage: t != _tab,
                   child: TickerMode(
-                    enabled: i == _tab,
+                    enabled: t == _tab,
                     child: HeroControllerScope.none(
                       child: Navigator(
                         key: _navigators[i],
@@ -233,10 +274,10 @@ class _HomeState extends State<Home> {
                 : safe.bottom + MiniPlayer.floating,
           ),
         );
-        final top = _tops[_tab].name;
+        final top = _tops[_tab.index].name;
         final nav = room == Room.rail
-            ? _Rail(_tab, _show)
-            : _Sidebar(_tab, top, _show, _go);
+            ? _Rail(_shown, _tab, _show, names: _names)
+            : _Sidebar(_shown, _tab, top, _show, _go);
         final line = Container(width: .5, color: context.colors.hair);
         return ColoredBox(
           color: context.colors.paper,
@@ -283,7 +324,9 @@ class _HomeState extends State<Home> {
       canPop: false,
       onPopInvokedWithResult: (done, _) async {
         if (done || _back()) return;
-        if (_tab != 0) return setState(() => _tab = 0);
+        if (_tab != _shown.first) {
+          return setState(() => _open(_shown.first));
+        }
         await SystemNavigator.pop();
       },
       // The web's back button comes as a pop of its own.
@@ -318,7 +361,14 @@ class _HomeState extends State<Home> {
             bottom: 0,
             child: ValueListenableBuilder(
               valueListenable: StepsBack.at,
-              child: _TabBar(_tab, _show, safe.bottom, over: mini),
+              child: _TabBar(
+                _shown,
+                _tab,
+                _show,
+                safe.bottom,
+                over: mini,
+                names: _names,
+              ),
               // Out of view as the player comes up, just ahead of its edge.
               builder: (context, at, child) => Transform.translate(
                 offset: Offset(0, at * (under + mini - MiniPlayer.height)),
@@ -369,10 +419,19 @@ class _Top extends NavigatorObserver {
 }
 
 class _TabBar extends StatelessWidget {
-  const _TabBar(this.tab, this.onTap, this.safe, {required this.over});
-  final int tab;
-  final ValueChanged<int> onTap;
+  const _TabBar(
+    this.tabs,
+    this.tab,
+    this.onTap,
+    this.safe, {
+    required this.over,
+    required this.names,
+  });
+  final List<HomeTab> tabs;
+  final HomeTab tab;
+  final ValueChanged<HomeTab> onTap;
   final double safe;
+  final bool names;
 
   /// How high what floats over it reaches.
   final double over;
@@ -395,16 +454,24 @@ class _TabBar extends StatelessWidget {
         // its name, and the icon lies in the middle of it.
         child: Row(
           children: [
-            for (final (i, t) in _tabs.indexed)
+            for (final t in tabs)
               Expanded(
                 child: Semantics(
-                  selected: i == tab,
+                  selected: t == tab,
                   child: Tap(
-                    label: t.title,
-                    onTap: () => onTap(i),
+                    label: t.label,
+                    onTap: () => onTap(t),
                     child: Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: _Face(t, on: i == tab, size: 24, letters: 10),
+                      padding: EdgeInsets.only(top: names ? 4 : 0),
+                      child: _Face(
+                        t.label,
+                        t == tab ? t.open : t.icon,
+                        on: t == tab,
+                        size: names ? 24 : 27,
+                        letters: 10,
+                        named: names,
+                        marked: true,
+                      ),
                     ),
                   ),
                 ),
@@ -444,27 +511,57 @@ class _TabBar extends StatelessWidget {
 /// not every icon has a filled one.
 class _Face extends StatelessWidget {
   const _Face(
-    this.tab, {
+    this.name,
+    this.icon, {
     required this.on,
+    required this.named,
+    this.marked = false,
     this.size = 22,
     this.letters = 10.5,
   });
-  final _Tab tab;
+  final String name;
+  final IconData icon;
   final bool on;
+
+  /// Whether the name is written below the icon.
+  final bool named;
+
+  /// Whether nothing around it says that it is open.
+  final bool marked;
   final double size, letters;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors, color = on ? c.ink : c.dim;
+    final picture = BoldIcon(
+      icon,
+      size: size,
+      color: color,
+      by: on ? .032 : .014,
+    );
+    if (!named) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Center(child: picture),
+          // On e-ink the others are not paler, and no name is there to tell.
+          if (marked && on && c.eink)
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: Container(
+                width: 22,
+                height: 2.5,
+                margin: const EdgeInsets.only(bottom: 4),
+                color: c.ink,
+              ),
+            ),
+        ],
+      );
+    }
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        BoldIcon(
-          on ? tab.open : tab.icon,
-          size: size,
-          color: color,
-          by: on ? .032 : .014,
-        ),
+        picture,
         const SizedBox(height: 4),
         ExcludeSemantics(
           // The narrowest phones have no room for the longest name.
@@ -473,7 +570,7 @@ class _Face extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                tab.title,
+                name,
                 maxLines: 1,
                 // The bar does not grow with the letters.
                 textScaler: MediaQuery.textScalerOf(context)
@@ -498,34 +595,48 @@ class _Face extends StatelessWidget {
 
 /// The tabs at the side of a window that is not wide.
 class _Rail extends StatelessWidget {
-  const _Rail(this.tab, this.onTap);
-  final int tab;
-  final ValueChanged<int> onTap;
+  const _Rail(this.tabs, this.tab, this.onTap, {required this.names});
+  final List<HomeTab> tabs;
+  final HomeTab tab;
+  final ValueChanged<HomeTab> onTap;
+  final bool names;
   static const width = 84.0;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    Widget item(_Tab tab, VoidCallback onTap, bool on) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      child: Semantics(
-        selected: on,
-        child: Tap(
-          label: tab.title,
-          onTap: onTap,
-          child: Container(
-            width: double.infinity,
-            height: 54,
-            decoration: BoxDecoration(
-              color: on && !c.eink ? c.ink.withValues(alpha: .09) : null,
-              border: on ? c.edge : null,
-              borderRadius: BorderRadius.circular(8),
+    Widget item(String name, IconData icon, VoidCallback onTap, bool on) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: Semantics(
+            selected: on,
+            child: Tap(
+              label: name,
+              onTap: onTap,
+              child: Container(
+                width: double.infinity,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: on && !c.eink ? c.ink.withValues(alpha: .09) : null,
+                  border: on ? c.edge : null,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: names
+                    ? _Face(name, icon, on: on, named: true)
+                    : Named(
+                        name,
+                        child: _Face(
+                          name,
+                          icon,
+                          on: on,
+                          size: 26,
+                          named: false,
+                        ),
+                      ),
+              ),
             ),
-            child: _Face(tab, on: on),
           ),
-        ),
-      ),
-    );
+        );
     return ColoredBox(
       color: c.fill.withValues(alpha: .5),
       child: SafeArea(
@@ -537,8 +648,13 @@ class _Rail extends StatelessWidget {
               const SliverPadding(padding: EdgeInsets.only(top: _above)),
               SliverList.list(
                 children: [
-                  for (final (i, t) in _tabs.indexed)
-                    item(t, () => onTap(i), i == tab),
+                  for (final t in tabs)
+                    item(
+                      t.label,
+                      t == tab ? t.open : t.icon,
+                      () => onTap(t),
+                      t == tab,
+                    ),
                 ],
               ),
               SliverFillRemaining(
@@ -547,7 +663,12 @@ class _Rail extends StatelessWidget {
                   alignment: Alignment.bottomCenter,
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: item(_settings, () => openSettings(context), false),
+                    child: item(
+                      'Settings',
+                      CupertinoIcons.gear,
+                      () => openSettings(context),
+                      false,
+                    ),
                   ),
                 ),
               ),
@@ -564,13 +685,14 @@ const _above = kIsWeb ? 12.0 : 40.0;
 
 /// Everything there is to go to.
 class _Sidebar extends StatelessWidget {
-  const _Sidebar(this.tab, this.top, this.onTab, this.onPage);
-  final int tab;
+  const _Sidebar(this.tabs, this.tab, this.top, this.onTab, this.onPage);
+  final List<HomeTab> tabs;
+  final HomeTab tab;
 
   /// The name of the page on top, if it was opened from here.
   final String? top;
-  final ValueChanged<int> onTab;
-  final void Function(int tab, String name, Widget page) onPage;
+  final ValueChanged<HomeTab> onTab;
+  final void Function(HomeTab tab, String name, Widget page) onPage;
   static const width = 244.0;
 
   @override
@@ -630,7 +752,7 @@ class _Sidebar extends StatelessWidget {
       ),
     );
     Widget page(
-      int tab,
+      HomeTab tab,
       String name,
       String title,
       IconData icon,
@@ -656,16 +778,16 @@ class _Sidebar extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.only(top: _above, bottom: 20),
                   children: [
-                    for (final (i, t) in _tabs.indexed)
+                    for (final t in tabs)
                       row(
-                        t.title,
-                        i == tab ? t.open : t.icon,
-                        () => onTab(i),
-                        i == tab && top == null,
+                        t.label,
+                        t == tab ? t.open : t.icon,
+                        () => onTab(t),
+                        t == tab && top == null,
                       ),
                     head('Podcasts'),
                     page(
-                      3,
+                      HomeTab.podcasts,
                       'next',
                       'Up Next',
                       CupertinoIcons.text_insert,
@@ -673,7 +795,7 @@ class _Sidebar extends StatelessWidget {
                       count: pods.upNext.length,
                     ),
                     page(
-                      3,
+                      HomeTab.podcasts,
                       'fresh',
                       'New Releases',
                       CupertinoIcons.sparkles,
@@ -681,7 +803,7 @@ class _Sidebar extends StatelessWidget {
                       count: pods.fresh.length,
                     ),
                     page(
-                      3,
+                      HomeTab.podcasts,
                       'begun',
                       'In Progress',
                       CupertinoIcons.play_circle,
@@ -689,14 +811,14 @@ class _Sidebar extends StatelessWidget {
                       count: pods.begun.length,
                     ),
                     page(
-                      3,
+                      HomeTab.podcasts,
                       'yours',
                       'Your Episodes',
                       CupertinoIcons.tray_full,
                       const YourEpisodes(),
                     ),
                     page(
-                      3,
+                      HomeTab.podcasts,
                       'discover',
                       'Discover',
                       CupertinoIcons.compass,
@@ -704,7 +826,7 @@ class _Sidebar extends StatelessWidget {
                     ),
                     head('Books'),
                     page(
-                      1,
+                      HomeTab.books,
                       'want',
                       'Want to Read',
                       CupertinoIcons.arrow_right_circle,
@@ -715,7 +837,7 @@ class _Sidebar extends StatelessWidget {
                       for (final s in lib.shelves)
                         if (s.kind == kind)
                           page(
-                            1,
+                            HomeTab.books,
                             'shelf:${s.id}',
                             s.name,
                             iconOfShelf(s),
