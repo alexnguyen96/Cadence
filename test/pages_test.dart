@@ -2,11 +2,16 @@ import 'package:cadence/ui/player.dart';
 import 'package:cadence/ui/covers.dart';
 
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:cadence/core/models.dart';
+import 'package:cadence/data/covers.dart';
 import 'package:cadence/data/downloads.dart' show Kept;
+import 'package:cadence/data/files_base.dart' show MemoryFiles;
 import 'package:cadence/data/sections.dart';
 import 'package:cadence/data/settings.dart';
+import 'package:cadence/servers/server.dart' show CoverSource;
 import 'package:cadence/ui/book_page.dart';
 import 'package:cadence/ui/book_views.dart';
 import 'package:cadence/ui/episodes.dart' show Handle;
@@ -23,7 +28,10 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_test/flutter_test.dart' hide Skip;
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
+import 'fakes.dart';
 import 'screens.dart';
 
 void main() {
@@ -489,5 +497,117 @@ void main() {
     expect(await app.files.has('covers/x'), isFalse);
     await shoot(t, 'storage-3-cleared');
     await end(t);
+  });
+
+  for (final (what, bad) in [
+    ('a busy server', () => http.Response('', 500)),
+    ('no connection', () => throw http.ClientException('closed')),
+    ('an old sign-in', () => http.Response('', 401)),
+    ('a page instead', () => http.Response('<html>${'Hello ' * 40}', 200)),
+  ]) {
+    testWidgets('covers come after all: $what', (t) async {
+      await start(t);
+      PaintingBinding.instance.imageCache
+        ..clear()
+        ..clearLiveImages();
+      var well = false;
+      net.on(
+        'GET',
+        'https://abs.example/api/items/(\\w+)/cover',
+        (_, m) => well ? covers[m[1]]! : bad(),
+      );
+      await visit(t);
+      await settle(t, 10);
+      final standIns = find.byWidgetPredicate(
+        (w) => '${w.runtimeType}' == '_Cloth',
+      );
+      expect(standIns, findsWidgets);
+      well = true;
+      // Nobody touches anything.
+      await t.pump(const Duration(seconds: 12));
+      await settle(t, 10);
+      expect(standIns, findsNothing);
+      await shoot(t, 'covers-after-all');
+      await end(t);
+    });
+  }
+
+  testWidgets('no cover is asked for while nobody looks', (t) async {
+    await start(t);
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+    var well = false;
+    net.on(
+      'GET',
+      'https://abs.example/api/items/(\\w+)/cover',
+      (_, m) => well ? covers[m[1]]! : http.Response('', 500),
+    );
+    await visit(t);
+    await settle(t);
+    final standIns = find.byWidgetPredicate(
+      (w) => '${w.runtimeType}' == '_Cloth',
+    );
+    expect(standIns, findsWidgets);
+    void become(AppLifecycleState s) =>
+        t.binding.handleAppLifecycleStateChanged(s);
+    become(AppLifecycleState.inactive);
+    become(AppLifecycleState.hidden);
+    become(AppLifecycleState.paused);
+    await settle(t);
+    net.requests.clear();
+    await t.pump(const Duration(minutes: 5));
+    await settle(t);
+    expect(net.to('GET', '/cover'), isEmpty);
+    well = true;
+    become(AppLifecycleState.hidden);
+    become(AppLifecycleState.inactive);
+    become(AppLifecycleState.resumed);
+    await settle(t, 10);
+    expect(standIns, findsNothing);
+    await end(t);
+  });
+
+  test('covers are asked for a few at a time', () async {
+    var now = 0, most = 0, asked = 0;
+    final some = Covers(
+      MockClient((r) async {
+        most = math.max(most, ++now);
+        asked++;
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        now--;
+        if (r.url.path == '/3') throw http.ClientException('closed');
+        return http.Response.bytes(Uint8List(100), 200);
+      }),
+      MemoryFiles(),
+    );
+    final all = await Future.wait([
+      for (var i = 0; i < 40; i++)
+        some
+            .bytes(CoverSource('$i', 'https://abs.example/$i'))
+            .then((b) => b?.length, onError: (_) => -1),
+    ]);
+    expect(most, 6);
+    expect(asked, 40);
+    // One that fails keeps none of the others waiting.
+    expect(all.where((n) => n == 100), hasLength(39));
+  });
+
+  test('half a cover is shown, but not kept', () async {
+    Uint8List jpeg(List<int> end) => Uint8List.fromList([
+      0xff, 0xd8, ...List.filled(200, 1), ...end, //
+    ]);
+    var sent = jpeg([]);
+    final files = MemoryFiles();
+    final some = Covers(
+      MockClient((_) async => http.Response.bytes(sent, 200)),
+      files,
+    );
+    const source = CoverSource('a', 'https://abs.example/a');
+    expect(await some.bytes(source), sent);
+    expect(await files.has(Covers.nameOf(source)), isFalse);
+    sent = jpeg([0xff, 0xd9]);
+    expect(await some.bytes(source), sent);
+    expect(await files.has(Covers.nameOf(source)), isTrue);
   });
 }

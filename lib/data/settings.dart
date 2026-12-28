@@ -205,9 +205,20 @@ class Settings extends ChangeNotifier {
   ReaderTheme get page => _name('page', ReaderTheme.values, ReaderTheme.white);
   set page(ReaderTheme v) => _set('page', v.name);
 
-  /// Black pages when the device is in dark mode.
+  /// Whether dark mode has a page colour of its own, which is black until
+  /// another one is chosen there.
   bool get pageFollows => _get('pageFollows', true);
   set pageFollows(bool v) => _set('pageFollows', v);
+  ReaderTheme get _pageAtNight => _name(
+    'pageAtNight',
+    ReaderTheme.values,
+    page == ReaderTheme.gray ? ReaderTheme.gray : ReaderTheme.black,
+  );
+
+  ReaderTheme pageIn({required bool dark}) =>
+      dark && pageFollows ? _pageAtNight : page;
+  void choosePage(ReaderTheme v, {required bool dark}) =>
+      dark && pageFollows ? _set('pageAtNight', v.name) : page = v;
   PageTurn get turn => _name('turn', PageTurn.values, PageTurn.curl);
   set turn(PageTurn v) => _set('turn', v.name);
 

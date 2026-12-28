@@ -517,6 +517,7 @@ void main() {
     unawaited(pods.syncSoon(now: true));
     await t.pump(const Duration(seconds: 3));
     pods.rest();
+    app.covers.rest();
     net.requests.clear();
     await t.pump(const Duration(minutes: 5));
     expect(net.requests, isEmpty);

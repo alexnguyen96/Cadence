@@ -533,10 +533,13 @@ class ReaderScreenState extends State<ReaderScreen>
   Paper _paperFor(bool dark) {
     final s = app.settings;
     if (s.paper) return papers[ReaderTheme.white]!;
-    return papers[s.pageFollows && dark
-        ? (s.page == ReaderTheme.gray ? ReaderTheme.gray : ReaderTheme.black)
-        : s.page]!;
+    return papers[s.pageIn(dark: dark)]!;
   }
+
+  /// The colour of the pages as things are now, be it day or night.
+  ReaderTheme get pageColour => app.settings.pageIn(dark: context.colors.dark);
+  set pageColour(ReaderTheme v) =>
+      app.settings.choosePage(v, dark: context.colors.dark);
 
   /// The colours of what lies over the page. [context] is one of the app's own.
   CupertinoThemeData themeFor(BuildContext context) => themeOf(

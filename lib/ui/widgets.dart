@@ -1344,64 +1344,144 @@ class CoverView extends StatelessWidget {
       child: framed(_Cloth(title, author)),
     );
     if (s == null) return placed(plain);
-    return LayoutBuilder(
-      builder: (context, box) {
-        final width = box.maxWidth.isFinite ? box.maxWidth : 300.0;
-        final dense = MediaQuery.devicePixelRatioOf(context);
-        final pixels = (width * dense).ceil();
-        ImageProvider wideAs(int pixels) =>
-            ResizeImage.resizeIfNeeded(pixels, null, CoverImage(app.covers, s));
-        Widget frame(BuildContext _, Widget child, int? frame, bool sync) =>
-            frame == null && !sync
-            ? AspectRatio(
-                aspectRatio: square ? 1 : 2 / 3,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: context.colors.fill,
-                    border: context.colors.edge,
-                  ),
-                  child: before == null
-                      ? null
-                      : framed(
-                          Image(
-                            image: wideAs((before! * dense).ceil()),
-                            fit: BoxFit.cover,
-                            filterQuality: FilterQuality.high,
-                            errorBuilder: (_, _, _) => const SizedBox(),
-                            excludeFromSemantics: true,
+    return _Patient(
+      s,
+      (round, misses, onMiss) => LayoutBuilder(
+        builder: (context, box) {
+          final width = box.maxWidth.isFinite ? box.maxWidth : 300.0;
+          final dense = MediaQuery.devicePixelRatioOf(context);
+          final pixels = (width * dense).ceil();
+          ImageProvider wideAs(int pixels) => ResizeImage.resizeIfNeeded(
+            pixels,
+            null,
+            CoverImage(app.covers, s),
+          );
+          Widget frame(BuildContext _, Widget child, int? frame, bool sync) =>
+              frame == null && !sync
+              ? misses > 0
+                    ? plain
+                    : AspectRatio(
+                        aspectRatio: square ? 1 : 2 / 3,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: context.colors.fill,
+                            border: context.colors.edge,
                           ),
+                          child: before == null
+                              ? null
+                              : framed(
+                                  Image(
+                                    image: wideAs((before! * dense).ceil()),
+                                    fit: BoxFit.cover,
+                                    filterQuality: FilterQuality.high,
+                                    errorBuilder: (_, _, _) => const SizedBox(),
+                                    excludeFromSemantics: true,
+                                  ),
+                                ),
                         ),
-                ),
-              )
-            : framed(child);
-        // Browsers may show pictures of others, but not read them.
-        if (!readsAnything && s.headers == null && !s.url.startsWith('file:')) {
+                      )
+              : framed(child);
+          Widget missing(BuildContext _, Object error, StackTrace? _) {
+            onMiss(error);
+            return plain;
+          }
+
+          // Browsers may show pictures of others, but not read them.
+          if (!readsAnything &&
+              s.headers == null &&
+              !s.url.startsWith('file:')) {
+            return placed(
+              Image.network(
+                s.url,
+                key: round,
+                fit: fit,
+                webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+                frameBuilder: frame,
+                errorBuilder: missing,
+                excludeFromSemantics: true,
+              ),
+            );
+          }
           return placed(
-            Image.network(
-              s.url,
+            Image(
+              key: round,
+              image: wideAs(pixels),
+              width: fit == BoxFit.cover ? double.infinity : null,
+              height: fit == BoxFit.cover ? double.infinity : null,
               fit: fit,
-              webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+              gaplessPlayback: true,
               frameBuilder: frame,
-              errorBuilder: (_, _, _) => plain,
+              errorBuilder: missing,
               excludeFromSemantics: true,
             ),
           );
-        }
-        return placed(
-          Image(
-            image: wideAs(pixels),
-            width: fit == BoxFit.cover ? double.infinity : null,
-            height: fit == BoxFit.cover ? double.infinity : null,
-            fit: fit,
-            gaplessPlayback: true,
-            frameBuilder: frame,
-            errorBuilder: (_, _, _) => plain,
-            excludeFromSemantics: true,
-          ),
-        );
-      },
+        },
+      ),
     );
   }
+}
+
+/// Builds a picture, and once more a while after it did not come: a server may
+/// be busy, or the phone without a network for a moment.
+class _Patient extends StatefulWidget {
+  const _Patient(this.source, this.builder);
+  final CoverSource source;
+
+  /// With a key that is a new one for each try, and how often it did not come.
+  final Widget Function(Key round, int misses, ValueChanged<Object> onMiss)
+  builder;
+
+  @override
+  State<_Patient> createState() => _PatientState();
+}
+
+class _PatientState extends State<_Patient> {
+  int _round = 0, _misses = 0;
+  Timer? _timer;
+  StreamSubscription<void>? _wake;
+
+  void _stop() {
+    _timer?.cancel();
+    _timer = null;
+    unawaited(_wake?.cancel());
+    _wake = null;
+  }
+
+  @override
+  void didUpdateWidget(_Patient oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.source == oldWidget.source) return;
+    _misses = 0;
+    _stop();
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  void _missed(Object error) {
+    // Where there is none now, there will hardly be one soon.
+    if (_timer != null || error is NoCover && _misses > 2) return;
+    final covers = App.of(context).covers;
+    _timer = Timer(Covers.pause(_misses), () {
+      if (!covers.rests) _again();
+    });
+    _wake = covers.woken.listen((_) => _again());
+  }
+
+  void _again() {
+    _stop();
+    setState(() {
+      _misses++;
+      _round++;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(ValueKey(_round), _misses, _missed);
 }
 
 class _Cloth extends StatelessWidget {

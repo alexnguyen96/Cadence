@@ -150,6 +150,49 @@ void main() {
     await end(t);
   });
 
+  testWidgets('a phone that is dark, and the pages someone picks', (t) async {
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    await start(t);
+    expect(app.settings.theme, ThemeMode.system);
+    final book = bookOf('li4');
+    await t.runAsync(() => app.library.textFile(book));
+    await visit(t, ReaderScreen(book));
+    await settle(t, 20);
+    final state = t.state<ReaderScreenState>(find.byType(ReaderScreen));
+    Color page() => state.paper.ground;
+    expect(page(), papers[ReaderTheme.black]!.ground);
+    await t.tapAt(const Offset(235, 785));
+    await settle(t);
+    await openText(t);
+    await settle(t);
+    // Whatever is tapped is what the pages turn to, in any order.
+    for (final colour in [
+      ReaderTheme.black,
+      ReaderTheme.white,
+      ReaderTheme.sepia,
+      ReaderTheme.gray,
+      ReaderTheme.white,
+    ]) {
+      await t.tap(find.bySemanticsLabel('${colour.name} pages'));
+      await settle(t);
+      expect(page(), papers[colour]!.ground, reason: colour.name);
+    }
+    await shoot(t, 'dark-phone-white-page');
+    // By day it is as it was, and at night it is what was picked at night.
+    app.settings.page = ReaderTheme.sepia;
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    await settle(t);
+    expect(page(), papers[ReaderTheme.sepia]!.ground);
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await settle(t);
+    expect(page(), papers[ReaderTheme.white]!.ground);
+    app.settings.pageFollows = false;
+    await settle(t);
+    expect(page(), papers[ReaderTheme.sepia]!.ground);
+    await end(t);
+  });
+
   testWidgets('a font is there before the pages are set in it', (t) async {
     await start(t);
     final book = bookOf('li4');

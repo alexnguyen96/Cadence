@@ -97,11 +97,18 @@ class PlayerPaint extends StatefulWidget {
 class _PlayerPaintState extends State<PlayerPaint> {
   Color? _color;
   CoverSource? _of;
+  StreamSubscription<String>? _wait;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _find();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_wait?.cancel());
+    super.dispose();
   }
 
   @override
@@ -121,7 +128,15 @@ class _PlayerPaintState extends State<PlayerPaint> {
       return;
     }
     final c = cover == null ? null : await covers.color(cover);
-    if (mounted && _of == cover) setState(() => _color = c);
+    if (!mounted || _of != cover) return;
+    setState(() => _color = c);
+    if (c != null || cover == null) return;
+    // Its picture may still come.
+    _wait ??= covers.came.listen((key) {
+      if (key != _of?.key || _color != null) return;
+      _of = null;
+      _find();
+    });
   }
 
   @override

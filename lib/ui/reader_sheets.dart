@@ -185,7 +185,11 @@ class _TextSheetState extends State<TextSheet> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         for (final t in ReaderTheme.values)
-                          _PaperChoice(t, s.page == t, () => s.page = t),
+                          _PaperChoice(
+                            t,
+                            widget.state.pageColour == t,
+                            () => widget.state.pageColour = t,
+                          ),
                       ],
                     ),
                   ),
@@ -252,7 +256,7 @@ class _TextSheetState extends State<TextSheet> {
                         about: 'Swipe to go back',
                       ),
                       SwitchRow(
-                        'Dark pages in dark mode',
+                        'Own page colour in dark mode',
                         s.pageFollows,
                         (v) => s.pageFollows = v,
                       ),

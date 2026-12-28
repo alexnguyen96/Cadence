@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
@@ -378,6 +379,31 @@ class _TabBar extends StatelessWidget {
   final double over;
   static const height = 50.0;
 
+  /// The room of each tab, with the same space between each of them and the
+  /// next. In tabs of one width, short names have holes around them.
+  static List<double> _spread(BuildContext context, double room) {
+    final painter = TextPainter(
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    final names = [
+      for (final t in _tabs)
+        () {
+          painter
+            // Always as if it were open, or the others would move aside.
+            ..text = TextSpan(text: t.title, style: _Face.name(context, true))
+            ..layout();
+          return math.max(24.0, painter.width);
+        }(),
+    ];
+    painter.dispose();
+    final space = (room - names.fold(0, (a, b) => a + b)) / names.length;
+    // Large letters need all the room there is, and get smaller to fit.
+    return space < 8
+        ? [for (final _ in names) 1]
+        : [for (final n in names) n + space];
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors, floats = over > 0 && !c.eink;
@@ -391,20 +417,26 @@ class _TabBar extends StatelessWidget {
               ? null
               : Border(top: BorderSide(color: c.hair, width: .5)),
         ),
-        child: Row(
-          children: [
-            for (final (i, t) in _tabs.indexed)
-              Expanded(
-                child: Semantics(
-                  selected: i == tab,
-                  child: Tap(
-                    label: t.title,
-                    onTap: () => onTap(i),
-                    child: _Face(t, on: i == tab, size: 24, gap: 2),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final wide = _spread(context, box.maxWidth);
+            return Row(
+              children: [
+                for (final (i, t) in _tabs.indexed)
+                  Expanded(
+                    flex: (wide[i] * 100).round(),
+                    child: Semantics(
+                      selected: i == tab,
+                      child: Tap(
+                        label: t.title,
+                        onTap: () => onTap(i),
+                        child: _Face(t, on: i == tab, size: 24, gap: 2),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-          ],
+              ],
+            );
+          },
         ),
       ),
     );
@@ -444,6 +476,11 @@ class _Face extends StatelessWidget {
   final double size;
   final double gap;
 
+  static TextStyle name(BuildContext context, bool on) => context.note.copyWith(
+    fontSize: 10.5,
+    fontWeight: on ? FontWeight.w600 : FontWeight.w500,
+  );
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors, color = on ? c.ink : c.dim;
@@ -466,9 +503,7 @@ class _Face extends StatelessWidget {
               child: Text(
                 tab.title,
                 maxLines: 1,
-                style: context.note.copyWith(
-                  fontSize: 10.5,
-                  fontWeight: on ? FontWeight.w600 : FontWeight.w500,
+                style: name(context, on).copyWith(
                   color: color,
                   // There is nothing between this weight and the next.
                   shadows: on || c.eink

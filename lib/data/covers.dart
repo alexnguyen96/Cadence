@@ -11,11 +11,44 @@ import '../servers/server.dart';
 import '../servers/through.dart';
 import 'files.dart';
 
+/// What was asked for is no picture, or there is none.
+class NoCover implements Exception {
+  const NoCover();
+}
+
 /// Covers, kept on the device after the first look, and their colours.
 class Covers {
   Covers(this.client, this.files);
   final http.Client client;
   final LocalFiles files;
+
+  /// How many are asked for at once, as in browsers. Some servers make each of
+  /// them from a larger one, and give up when that is asked of them for fifty.
+  static const _atOnce = 6;
+
+  /// How long to wait before one that did not come is asked for again.
+  static Duration pause(int misses) =>
+      Duration(seconds: const [2, 10, 60][misses.clamp(0, 2)]);
+
+  final _woken = StreamController<void>.broadcast();
+  bool _rests = false;
+
+  /// While nobody looks, nothing is tried.
+  bool get rests => _rests;
+  void rest() => _rests = true;
+
+  /// Those that did not come are asked for at once.
+  void tryAgain() {
+    _rests = false;
+    _woken.add(null);
+  }
+
+  Stream<void> get woken => _woken.stream;
+
+  final _came = StreamController<String>.broadcast();
+
+  /// The keys of those that have just arrived.
+  Stream<String> get came => _came.stream;
 
   final _loading = <String, Future<Uint8List?>>{};
   final _colors = <String, Future<Color?>>{};
@@ -34,15 +67,61 @@ class Covers {
     final name = nameOf(s);
     final here = await files.read(name);
     if (here != null || s.url.startsWith('file:')) return here;
-    final r = await client
-        .get(
-          Uri.parse(s.url),
-          headers: {...agentHeader, ...?await s.headers?.call()},
-        )
-        .timeout(const Duration(seconds: 30));
-    if (r.statusCode != 200 || r.bodyBytes.length < 64) return null;
-    await files.put(name, r.bodyBytes);
+    final url = Uri.parse(s.url);
+    final r = await _inTurn(url.host, () async {
+      final headers = {...agentHeader, ...?await s.headers?.call()};
+      return client
+          .get(url, headers: headers)
+          .timeout(const Duration(seconds: 30));
+    });
+    if (const [400, 404, 410].contains(r.statusCode)) return null;
+    if (r.statusCode != 200 || r.bodyBytes.length < 64) {
+      throw http.ClientException('No cover, but ${r.statusCode}', url);
+    }
+    if (_isWhole(r.bodyBytes)) await files.put(name, r.bodyBytes);
+    unawaited(_colors.remove(s.key));
+    _came.add(s.key);
     return r.bodyBytes;
+  }
+
+  /// A server that is still writing its smaller copy may hand out a part of it.
+  static bool _isWhole(Uint8List b) {
+    if (b[0] != 0xff || b[1] != 0xd8) return true;
+    // Where a JPEG ends. Some have a few bytes after that.
+    for (var i = b.length - 2; i > 1 && i > b.length - 4096; i--) {
+      if (b[i] == 0xff && b[i + 1] == 0xd9) return true;
+    }
+    return false;
+  }
+
+  final _asking = <String, int>{};
+  final _waiting = <String, List<Completer<void>>>{};
+
+  Future<T> _inTurn<T>(String host, Future<T> Function() ask) async {
+    final queue = _waiting[host] ??= [];
+    if ((_asking[host] ?? 0) < _atOnce) {
+      _asking[host] = (_asking[host] ?? 0) + 1;
+    } else {
+      final turn = Completer<void>();
+      queue.add(turn);
+      await turn.future;
+    }
+    try {
+      return await ask();
+    } finally {
+      // The last one is what someone looks at now.
+      if (queue.isNotEmpty) {
+        queue.removeLast().complete();
+      } else {
+        _asking[host] = _asking[host]! - 1;
+      }
+    }
+  }
+
+  /// Forgets a file that turned out to be no picture, such as the page of a
+  /// server that was starting.
+  Future<void> drop(CoverSource s) async {
+    if (!s.url.startsWith('file:')) await files.remove(nameOf(s));
   }
 
   /// The cover as a file, for the lock screen. Browsers get its address.
@@ -131,8 +210,13 @@ class CoverImage extends ImageProvider<CoverImage> {
         scale: 1,
         codec: () async {
           final b = await covers.bytes(source);
-          if (b == null) throw StateError('No cover');
-          return decode(await ui.ImmutableBuffer.fromUint8List(b));
+          if (b == null) throw const NoCover();
+          try {
+            return await decode(await ui.ImmutableBuffer.fromUint8List(b));
+          } catch (_) {
+            await covers.drop(source);
+            throw const NoCover();
+          }
         }(),
       );
 

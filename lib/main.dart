@@ -171,11 +171,13 @@ class _CadenceAppState extends State<CadenceApp> {
       onHide: () {
         widget.services.library.rest();
         widget.services.podcasts.rest();
+        widget.services.covers.rest();
         unawaited(widget.services.flush());
       },
       onResume: () {
         widget.services.library.tryAgain();
         widget.services.podcasts.tryAgain();
+        widget.services.covers.tryAgain();
         if (DateTime.now().difference(_refreshed).inMinutes < 10) return;
         _refreshed = DateTime.now();
         unawaited(widget.services.refresh());

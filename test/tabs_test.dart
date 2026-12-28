@@ -1,5 +1,5 @@
 import 'package:flutter/widgets.dart'
-    show CustomScrollView, Scrollable, ScrollableState;
+    show CustomScrollView, Offset, Rect, Scrollable, ScrollableState, Size;
 import 'package:flutter_test/flutter_test.dart' hide Skip;
 
 import 'screens.dart';
@@ -41,6 +41,34 @@ void main() {
       await t.tap(tab.last);
       await settle(t, 10);
       expect(at.pixels, 0);
+      await end(t);
+    });
+  }
+
+  for (final size in [phone, small, const Size(430, 932)]) {
+    testWidgets('as much space between all tabs, ${size.width}', (t) async {
+      await start(t, size: size);
+      await visit(t);
+      const names = ['Home', 'Books', 'Audiobooks', 'Podcasts', 'Search'];
+      List<Rect> places() => [
+        for (final n in names) t.getRect(find.text(n).last),
+      ];
+      final at = places();
+      final between = [
+        for (var i = 1; i < at.length; i++) at[i].left - at[i - 1].right,
+      ];
+      for (final space in between) {
+        expect(space, closeTo(between.first, 3), reason: '$between');
+      }
+      // At the edges there is half of it.
+      expect(at.first.left, closeTo(between.first / 2, 2));
+      expect(size.width - at.last.right, closeTo(between.first / 2, 2));
+      // None of them moves when another one is opened.
+      await t.tap(find.text('Podcasts').last);
+      await settle(t);
+      for (final (i, r) in places().indexed) {
+        expect(r.center.dx, closeTo(at[i].center.dx, .5));
+      }
       await end(t);
     });
   }
