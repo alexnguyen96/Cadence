@@ -20,6 +20,7 @@ Future<bool> claimStorage() {
 
   try {
     web.window.navigator.locks.request(
+      // As in versions from when the app was called Canto, which may be open.
       'canto',
       web.LockOptions(ifAvailable: true),
       hold.toJS,
@@ -40,6 +41,7 @@ class BrowserDatabase {
   late final Future<web.IDBDatabase> _db = _open();
 
   static Future<web.IDBDatabase> _open() async {
+    // The app's first name. Under another one the library would be empty.
     final request = web.window.indexedDB.open('canto', 1);
     request.onupgradeneeded = ((web.Event _) {
       (request.result! as web.IDBDatabase)

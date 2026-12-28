@@ -1,12 +1,12 @@
 services:
-  canto:
-    image: ghcr.io/alexnguyen96/canto
+  cadence:
+    image: ghcr.io/alexnguyen96/cadence
     restart: unless-stopped
     ports:
       - "8080:8080"
     environment:
       # Asked for once in every browser.
-      CANTO_PASSWORD: change this
+      CADENCE_PASSWORD: change this
       # Servers on your own network, divided by commas. Public addresses need
       # no entry.
-      CANTO_SERVERS: http://192.168.1.10:13378, http://192.168.1.10:3000
+      CADENCE_SERVERS: http://192.168.1.10:13378, http://192.168.1.10:3000

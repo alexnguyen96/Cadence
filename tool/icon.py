@@ -1,4 +1,4 @@
-"""Draws Canto's icon for every platform: two sound waves, black where they meet.
+"""Draws Cadence's icon for every platform: two sound waves, black where they meet.
 
     python3 tool/icon.py [preview.png]
 

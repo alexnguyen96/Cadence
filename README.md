@@ -1,4 +1,4 @@
-# Canto
+# Cadence
 
 <img src="web/icons/Icon-512.png" alt="Two waves, one light and one dark, black where they meet" width="112">
 
@@ -43,35 +43,35 @@ under [AGPL-3.0-only](LICENSE).
 
 ## Get the apps
 
-The [Canto workflow](.github/workflows/canto.yml) builds all of them on GitHub's
+The [Cadence workflow](.github/workflows/canto.yml) builds all of them on GitHub's
 computers, so you need neither a Mac nor any tools.
 
 1. Push this repository to a GitHub repository you own, with Actions enabled.
-2. Open **Actions, Canto** and wait for the run, or choose **Run workflow**.
+2. Open **Actions, Cadence** and wait for the run, or choose **Run workflow**.
 3. Download the artifact you need and unzip it.
 
 | Artifact | Contents |
 |---|---|
-| `Canto-iPhone` | `Canto-unsigned.ipa`, iOS 15 or later |
-| `Canto-Android` | `Canto.apk`, Android 7 or later |
-| `Canto-Mac` | `Canto-Mac.zip`, macOS 12 or later, Apple and Intel chips |
-| `Canto-web` | The files of the web app; see [Web](#web) for running it |
+| `Cadence-iPhone` | `Cadence-unsigned.ipa`, iOS 15 or later |
+| `Cadence-Android` | `Cadence.apk`, Android 7 or later |
+| `Cadence-Mac` | `Cadence-Mac.zip`, macOS 12 or later, Apple and Intel chips |
+| `Cadence-web` | The files of the web app; see [Web](#web) for running it |
 
 ### iPhone and iPad
 
 **With updates.** Every run on the default branch also publishes a
-[release](https://github.com/alexnguyen96/Canto/releases/latest) with all the
+[release](https://github.com/alexnguyen96/Cadence/releases/latest) with all the
 apps, and an app repository for the iPhone. Add its address once in FlareStore, under
 **Repos, Add Repository**, and new versions show up there:
 
 ```
-https://github.com/alexnguyen96/Canto/releases/latest/download/apps.json
+https://github.com/alexnguyen96/Cadence/releases/latest/download/apps.json
 ```
 
 AltStore, SideStore, Feather and similar apps read the same address. In your own
 copy, replace the owner and the name of the repository, which must be public.
 Sign updates with the certificate and bundle ID of the installed app; otherwise
-iOS refuses them or installs a second, empty Canto.
+iOS refuses them or installs a second, empty Cadence.
 
 **By hand.** Install the IPA with Sideloadly or AltStore, which sign it with your
 Apple ID.
@@ -94,14 +94,14 @@ tool/android_key.sh
 
 It makes a key, asks you to confirm in the browser that it may use your GitHub
 account, stores the key as the secrets `ANDROID_KEYSTORE_BASE64` and
-`ANDROID_KEYSTORE_PASSWORD`, and starts a build. Uninstall the Canto on your phone
+`ANDROID_KEYSTORE_PASSWORD`, and starts a build. Uninstall the Cadence on your phone
 one last time and install that build; from then on updates install over each
 other. The key stays in `~/canto-signing`. GitHub cannot give it back, so keep a
 copy of that folder somewhere safe, and out of the repository.
 
 ### Mac
 
-Move **Canto** into **Applications** and open it. macOS blocks it the first time,
+Move **Cadence** into **Applications** and open it. macOS blocks it the first time,
 because it is not signed with a paid Apple account. Choose **Open Anyway** under
 **System Settings, Privacy & Security**. Playback goes on when the window is
 closed; click the Dock icon to bring it back.
@@ -109,7 +109,7 @@ closed; click the Dock icon to bring it back.
 ### Web
 
 Browsers only let a page talk to servers that allow it. BookOrbit and most
-podcasts do not, and Audiobookshelf only after you set `ALLOW_CORS=1`. So Canto
+podcasts do not, and Audiobookshelf only after you set `ALLOW_CORS=1`. So Cadence
 comes with a small server of its own, which serves the web app and takes its
 requests to the others. It runs in a container, on a PC or a Raspberry Pi with a
 64-bit system. Copy [server/compose.yaml](server/compose.yaml), change the
@@ -119,25 +119,28 @@ password and the addresses in it, and start it:
 docker compose up -d
 ```
 
-Then open `http://<its address>:8080`. In Canto, sign in to your servers with the
+Then open `http://<its address>:8080`. In Cadence, sign in to your servers with the
 same addresses as in the apps.
 
 | Setting | Meaning |
 |---|---|
-| `CANTO_PASSWORD` | Asked for once in every browser. Set one if others can reach the server, or they can send requests through it. |
-| `CANTO_SERVERS` | Servers on your own network that Canto may reach, divided by commas. Other private addresses are refused. |
-| `CANTO_PORT` | 8080 if left out |
+| `CADENCE_PASSWORD` | Asked for once in every browser. Set one if others can reach the server, or they can send requests through it. |
+| `CADENCE_SERVERS` | Servers on your own network that Cadence may reach, divided by commas. Other private addresses are refused. |
+| `CADENCE_PORT` | 8080 if left out |
+
+The app was called Canto before. Settings that begin with `CANTO_` still work, but
+new versions of the image only come as `ghcr.io/alexnguyen96/cadence`.
 
 For use outside your home, put it behind something that adds HTTPS, such as
 [Caddy](https://caddyserver.com) or Tailscale. Browsers also need HTTPS to install
-Canto as an app and to start it without a connection.
+Cadence as an app and to start it without a connection.
 
 The image comes from the workflow. In your own copy, replace the owner in
 `compose.yaml` and make the package public under **Packages** on GitHub, or sign
 in with `docker login ghcr.io` first. Without a container, Dart is enough:
-`CANTO_FILES=<files of Canto-web> dart server/canto_server.dart`.
+`CADENCE_FILES=<files of Cadence-web> dart server/cadence_server.dart`.
 
-`Canto-web` also works on any other web server, but then only with servers that
+`Cadence-web` also works on any other web server, but then only with servers that
 allow it.
 
 Windows of every size have a layout of their own, with a player along the bottom.
@@ -166,26 +169,26 @@ book that is on two of them appears once.
 | Podcasts | | ✓ |
 
 If your account there may do it, a book's menu also corrects its details, cover and
-chapters, looks them up, and sends the book to an e-reader. Canto never deletes a
+chapters, looks them up, and sends the book to an e-reader. Cadence never deletes a
 book from a server.
 
 The sign beside the title is green when all servers are connected, yellow when one
 or more are not or would not take a change, and red when none is. Press it to see
-which. In Podcasts it stands for Pocket Casts and the servers with podcasts. Canto
+which. In Podcasts it stands for Pocket Casts and the servers with podcasts. Cadence
 asks a server that did not answer again by itself, and changes made meanwhile are
 sent then.
 
-Canto uses the interface BookOrbit's own web page uses. Its makers welcome other
+Cadence uses the interface BookOrbit's own web page uses. Its makers welcome other
 apps but do not promise to keep it the same, so an update of BookOrbit can break
 something here.
 
 Sign-ins are kept in the keychain (iPhone, Mac), the Keystore (Android) or the
-browser's storage. Canto has no analytics, statistics or ads of its own. Your
+browser's storage. Cadence has no analytics, statistics or ads of its own. Your
 servers are told your place, not how long you read or listen.
 
 ## Podcasts
 
-**Ads.** Canto never changes an episode. It finds ads and passes over them while
+**Ads.** Cadence never changes an episode. It finds ads and passes over them while
 playing; tap **Hear it** to go back. It looks for them by comparing two downloads
 of an episode, because inserted ads differ between them, by comparing episodes of
 a show with each other, and by reading transcripts, chapters and show notes for
@@ -204,14 +207,14 @@ already, it goes on in the file as soon as that is ready.
 
 Under **Settings, Ads and Sponsors** you choose for each kind whether to skip it, to
 be asked, to only see it on the bar, or to play it. SponsorBlock knows episodes by
-their video. Canto finds it through the show notes, and for more episodes with your
+their video. Cadence finds it through the show notes, and for more episodes with your
 own YouTube or Spotify key, which stays on the device.
 
-**Pocket Casts.** Canto can take the place of the Pocket Casts app. Sign in under
+**Pocket Casts.** Cadence can take the place of the Pocket Casts app. Sign in under
 **Settings, Pocket Casts**, with a password or, for Google and Apple accounts, with
 a browser. From then on your shows, folders, Up Next, places, stars, archive,
 history, files and the settings of each show are kept the same on both sides.
-Folders travel with Pocket Casts Plus only; in Canto they work without it. Canto has
+Folders travel with Pocket Casts Plus only; in Cadence they work without it. Cadence has
 no playlists or bookmarks for podcasts, and leaves those in your account alone.
 Without an account everything stays on the device.
 
@@ -246,5 +249,5 @@ repository.
 
 Parts come from [Absorb](https://github.com/pounat/absorb) (the page curl) and
 [q2-pocket](https://github.com/group-a-study/q2-pocket) (finding ads). See
-[NOTICE.md](NOTICE.md). Canto is not made or supported by Apple, BookOrbit,
+[NOTICE.md](NOTICE.md). Cadence is not made or supported by Apple, BookOrbit,
 Audiobookshelf or Pocket Casts.

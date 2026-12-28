@@ -9,7 +9,7 @@ import '../core/models.dart';
 
 /// How the app names itself to every server it talks to.
 const appVersion = String.fromEnvironment('VERSION', defaultValue: '1.0.0');
-const userAgent = 'Canto/$appVersion';
+const userAgent = 'Cadence/$appVersion';
 
 /// Browsers name themselves, and ask the server for permission when a page
 /// tries to.

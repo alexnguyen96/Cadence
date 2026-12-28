@@ -103,7 +103,7 @@ class Settings extends ChangeNotifier {
   bool get paper => _get('paper', paperAtFirst);
   set paper(bool v) => _set('paper', v);
 
-  /// Canto on Android is made for e-ink. Other screens can switch it off.
+  /// Cadence on Android is made for e-ink. Other screens can switch it off.
   static bool paperAtFirst =
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 

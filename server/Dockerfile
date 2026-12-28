@@ -1,8 +1,8 @@
-# Canto's web app with its server. The workflow puts the files here first.
+# Cadence's web app with its server. The workflow puts the files here first.
 FROM gcr.io/distroless/cc-debian12:nonroot
 ARG TARGETARCH
-COPY canto-server-$TARGETARCH /canto-server
+COPY cadence-server-$TARGETARCH /cadence-server
 COPY web /web
-ENV CANTO_FILES=/web CANTO_PORT=8080
+ENV CADENCE_FILES=/web
 EXPOSE 8080
-ENTRYPOINT ["/canto-server"]
+ENTRYPOINT ["/cadence-server"]

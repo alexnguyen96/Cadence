@@ -1,15 +1,15 @@
 import 'dart:async';
 
-import 'package:canto/data/settings.dart';
-import 'package:canto/podcasts/ads/sponsor.dart' show Cue;
-import 'package:canto/ui/book_edit.dart';
-import 'package:canto/ui/book_page.dart';
-import 'package:canto/ui/library_page.dart';
-import 'package:canto/ui/player.dart';
-import 'package:canto/ui/player_sheets.dart';
-import 'package:canto/ui/reading_now.dart';
-import 'package:canto/ui/settings_page.dart';
-import 'package:canto/ui/widgets.dart';
+import 'package:cadence/data/settings.dart';
+import 'package:cadence/podcasts/ads/sponsor.dart' show Cue;
+import 'package:cadence/ui/book_edit.dart';
+import 'package:cadence/ui/book_page.dart';
+import 'package:cadence/ui/library_page.dart';
+import 'package:cadence/ui/player.dart';
+import 'package:cadence/ui/player_sheets.dart';
+import 'package:cadence/ui/reading_now.dart';
+import 'package:cadence/ui/settings_page.dart';
+import 'package:cadence/ui/widgets.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';

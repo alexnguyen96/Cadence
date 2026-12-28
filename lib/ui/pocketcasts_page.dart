@@ -150,7 +150,7 @@ class _SignInState extends State<_SignIn> {
       footer: _new
           ? 'The account is made at Pocket Casts, under their terms. Six '
                 'letters or more for the password.'
-          : 'The password goes to Pocket Casts and is not kept. Canto is not '
+          : 'The password goes to Pocket Casts and is not kept. Cadence is not '
                 'made by Pocket Casts.',
       children: [
         AutofillGroup(

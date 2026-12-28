@@ -304,7 +304,7 @@ class _BookPageState extends State<BookPage> {
           Padding(
             padding: const EdgeInsets.only(top: 14),
             child: Text(
-              'Canto reads EPUB, PDF and CBZ. This book is '
+              'Cadence reads EPUB, PDF and CBZ. This book is '
               '${b.format!.toUpperCase()}.',
               textAlign: align,
               style: context.note,

@@ -1,18 +1,18 @@
 import 'dart:async';
 
-import 'package:canto/core/models.dart';
-import 'package:canto/data/downloads.dart';
-import 'package:canto/data/settings.dart';
-import 'package:canto/podcasts/models.dart';
-import 'package:canto/ui/book_views.dart';
-import 'package:canto/ui/chapters.dart';
-import 'package:canto/ui/episodes.dart';
-import 'package:canto/ui/library_page.dart';
-import 'package:canto/ui/player.dart';
-import 'package:canto/ui/player_sheets.dart';
-import 'package:canto/ui/podcast_pages.dart';
-import 'package:canto/ui/reading_now.dart';
-import 'package:canto/ui/widgets.dart';
+import 'package:cadence/core/models.dart';
+import 'package:cadence/data/downloads.dart';
+import 'package:cadence/data/settings.dart';
+import 'package:cadence/podcasts/models.dart';
+import 'package:cadence/ui/book_views.dart';
+import 'package:cadence/ui/chapters.dart';
+import 'package:cadence/ui/episodes.dart';
+import 'package:cadence/ui/library_page.dart';
+import 'package:cadence/ui/player.dart';
+import 'package:cadence/ui/player_sheets.dart';
+import 'package:cadence/ui/podcast_pages.dart';
+import 'package:cadence/ui/reading_now.dart';
+import 'package:cadence/ui/widgets.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoPicker;
 import 'package:flutter/material.dart'
     show Rect, Scrollable, ScrollableState, ThemeMode, ValueKey;

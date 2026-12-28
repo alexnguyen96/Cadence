@@ -1,6 +1,6 @@
 """Writes the app repository that FlareStore, AltStore and similar apps read.
 
-    python3 tool/app_repo.py Canto.ipa --repo owner/name --tag v1.0.1 \\
+    python3 tool/app_repo.py Cadence.ipa --repo owner/name --tag v1.0.1 \\
         --notes notes.txt [--previous apps.json] > apps.json
 
 The format is described at https://faq.altstore.io/developers/make-a-source.
@@ -80,7 +80,7 @@ def main():
     app = {
         "name": info["CFBundleDisplayName"],
         "bundleIdentifier": info["CFBundleIdentifier"],
-        "developerName": "Canto",
+        "developerName": "Cadence",
         "subtitle": "Books, audiobooks and podcasts",
         "localizedDescription": ABOUT,
         "iconURL": icon,
@@ -106,10 +106,10 @@ def main():
     }
     json.dump(
         {
-            "name": "Canto",
+            "name": "Cadence",
             "identifier": f"{info['CFBundleIdentifier']}.repo",
             "sourceURL": f"{site}/releases/latest/download/apps.json",
-            "subtitle": "Updates for Canto",
+            "subtitle": "Updates for Cadence",
             "description": ABOUT,
             "iconURL": icon,
             "website": site,

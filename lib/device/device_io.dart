@@ -10,7 +10,7 @@ import 'device.dart';
 Device createDevice() => _NativeDevice();
 
 class _NativeDevice extends Device {
-  static const _channel = MethodChannel('canto/system');
+  static const _channel = MethodChannel('cadence/system');
 
   final _volume = ValueNotifier<double>(0);
 

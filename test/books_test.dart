@@ -1,9 +1,9 @@
-import 'package:canto/core/models.dart';
-import 'package:canto/data/sections.dart';
-import 'package:canto/data/settings.dart';
-import 'package:canto/ui/book_page.dart';
-import 'package:canto/ui/covers.dart';
-import 'package:canto/ui/library_page.dart';
+import 'package:cadence/core/models.dart';
+import 'package:cadence/data/sections.dart';
+import 'package:cadence/data/settings.dart';
+import 'package:cadence/ui/book_page.dart';
+import 'package:cadence/ui/covers.dart';
+import 'package:cadence/ui/library_page.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart' hide Skip;
 

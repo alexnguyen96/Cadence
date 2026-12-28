@@ -14,25 +14,25 @@ import flutter_secure_storage_darwin
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    CantoSystem.shared.start()
+    CadenceSystem.shared.start()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     // The run without a screen makes room for the one with it.
-    CantoSystem.shared.stopLooking()
+    CadenceSystem.shared.stopLooking()
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "CantoSystem") else {
+    guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "CadenceSystem") else {
       return
     }
-    CantoSystem.shared.attach(registrar.messenger())
+    CadenceSystem.shared.attach(registrar.messenger())
   }
 }
 
 /// Notices of new episodes, and looking for them while the app is closed. See
 /// lib/device/device.dart.
-private final class CantoSystem: NSObject, UNUserNotificationCenterDelegate {
-  static let shared = CantoSystem()
+private final class CadenceSystem: NSObject, UNUserNotificationCenterDelegate {
+  static let shared = CadenceSystem()
   private static let look = "dev.canto.canto.look"
 
   /// To the app with its screens, once it runs.
@@ -56,7 +56,7 @@ private final class CantoSystem: NSObject, UNUserNotificationCenterDelegate {
   }
 
   func attach(_ messenger: FlutterBinaryMessenger) {
-    let channel = FlutterMethodChannel(name: "canto/system", binaryMessenger: messenger)
+    let channel = FlutterMethodChannel(name: "cadence/system", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in self?.answer(call, result) }
     self.channel = channel
     sound.watch { channel.invokeMethod("volume", arguments: $0) }
@@ -141,7 +141,7 @@ private final class CantoSystem: NSObject, UNUserNotificationCenterDelegate {
     }
     let engine = FlutterEngine(name: "look", project: nil, allowHeadlessExecution: true)
     guard
-      engine.run(withEntrypoint: "lookForEpisodes", libraryURI: "package:canto/main.dart")
+      engine.run(withEntrypoint: "lookForEpisodes", libraryURI: "package:cadence/main.dart")
     else {
       finish?(false)
       return
@@ -157,7 +157,7 @@ private final class CantoSystem: NSObject, UNUserNotificationCenterDelegate {
     if let r = engine.registrar(forPlugin: "ConnectivityPlusPlugin") {
       ConnectivityPlusPlugin.register(with: r)
     }
-    FlutterMethodChannel(name: "canto/system", binaryMessenger: engine.binaryMessenger)
+    FlutterMethodChannel(name: "cadence/system", binaryMessenger: engine.binaryMessenger)
       .setMethodCallHandler { [weak self] call, result in self?.answer(call, result) }
   }
 
@@ -167,7 +167,7 @@ private final class CantoSystem: NSObject, UNUserNotificationCenterDelegate {
 }
 
 /// The iPhone's volume. Only a view of the system can change it. It stays out of
-/// sight here: Canto draws its own slider, and moves theirs.
+/// sight here: Cadence draws its own slider, and moves theirs.
 private final class Sound {
   private let volume = MPVolumeView(frame: CGRect(x: -400, y: -400, width: 200, height: 40))
   private var watching: NSKeyValueObservation?

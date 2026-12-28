@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:canto/app.dart';
-import 'package:canto/data/downloads.dart';
-import 'package:canto/data/files.dart';
-import 'package:canto/podcasts/ads/mp3.dart';
-import 'package:canto/podcasts/choices.dart';
-import 'package:canto/podcasts/models.dart';
+import 'package:cadence/app.dart';
+import 'package:cadence/data/downloads.dart';
+import 'package:cadence/data/files.dart';
+import 'package:cadence/podcasts/ads/mp3.dart';
+import 'package:cadence/podcasts/choices.dart';
+import 'package:cadence/podcasts/models.dart';
 import 'package:flutter_test/flutter_test.dart' hide Skip;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

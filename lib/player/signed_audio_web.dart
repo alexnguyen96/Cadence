@@ -7,7 +7,7 @@ import 'package:web/web.dart' as web;
 import '../data/files_base.dart';
 import '../servers/through.dart';
 
-/// Browsers cannot send a sign-in along with audio. Canto's own server can;
+/// Browsers cannot send a sign-in along with audio. Cadence's own server can;
 /// without one, the files are fetched first and played from memory.
 class SignedAudio {
   SignedAudio(this.client);

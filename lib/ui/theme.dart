@@ -11,10 +11,10 @@ String? get uiFont =>
     : 'Inter';
 
 /// Only for the titles of the tabs; everything else is set in [uiFont].
-const serif = 'Canto Display';
+const serif = 'Cadence Display';
 
 /// Where a window has a mouse and keys, or any size at all: the Mac and the web.
-/// Canto takes the shape that fits there; elsewhere it looks like Books.
+/// Cadence takes the shape that fits there; elsewhere it looks like Books.
 bool get onDesk => kIsWeb || defaultTargetPlatform == TargetPlatform.macOS;
 
 /// How the app is laid out around its pages.

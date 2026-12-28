@@ -22,7 +22,7 @@ import io.flutter.plugin.common.PluginRegistry
 import kotlin.math.roundToInt
 
 /** Notices, the volume and the list of speakers. See lib/device/device.dart. */
-class CantoSystem :
+class CadenceSystem :
     FlutterPlugin,
     ActivityAware,
     MethodChannel.MethodCallHandler,
@@ -47,7 +47,7 @@ class CantoSystem :
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
-        channel = MethodChannel(binding.binaryMessenger, "canto/system")
+        channel = MethodChannel(binding.binaryMessenger, "cadence/system")
         channel.setMethodCallHandler(this)
         val filter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
         if (Build.VERSION.SDK_INT >= 33) {
@@ -84,7 +84,7 @@ class CantoSystem :
         }
     }
 
-    /** Has Canto look for something new, and tells when it is through. */
+    /** Has Cadence look for something new, and tells when it is through. */
     fun refresh(done: () -> Unit) {
         channel.invokeMethod("refresh", null, object : MethodChannel.Result {
             override fun success(result: Any?) = done()
@@ -194,9 +194,9 @@ class CantoSystem :
         private const val ASK = 4711
 
         /** The one on this engine, which may be there already. */
-        fun on(engine: FlutterEngine): CantoSystem {
-            (engine.plugins.get(CantoSystem::class.java) as? CantoSystem)?.let { return it }
-            return CantoSystem().also { engine.plugins.add(it) }
+        fun on(engine: FlutterEngine): CadenceSystem {
+            (engine.plugins.get(CadenceSystem::class.java) as? CadenceSystem)?.let { return it }
+            return CadenceSystem().also { engine.plugins.add(it) }
         }
     }
 }

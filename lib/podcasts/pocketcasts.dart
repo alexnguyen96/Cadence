@@ -115,7 +115,7 @@ class PocketFile {
   final String image;
 }
 
-/// Pocket Casts, spoken to as its iPhone app does it, see NOTICE.md. Canto
+/// Pocket Casts, spoken to as its iPhone app does it, see NOTICE.md. Cadence
 /// names itself honestly in every request.
 class PocketCasts {
   PocketCasts(
@@ -649,7 +649,7 @@ class PocketCasts {
     final r = await _ask(
       '/user/named_settings/update',
       Pb()
-        ..text(2, 'Canto')
+        ..text(2, 'Cadence')
         ..message(
           3,
           Pb()

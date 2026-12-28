@@ -117,7 +117,7 @@ class Services {
   }
 
   void _tell(List<(Show, Episode)> fresh) {
-    // Whoever has Canto open sees them come.
+    // Whoever has Cadence open sees them come.
     if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
       return;
     }

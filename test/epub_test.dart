@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
-import 'package:canto/reader/blocks.dart';
-import 'package:canto/reader/dom.dart';
-import 'package:canto/reader/epub.dart';
-import 'package:canto/reader/layout.dart';
+import 'package:cadence/reader/blocks.dart';
+import 'package:cadence/reader/dom.dart';
+import 'package:cadence/reader/epub.dart';
+import 'package:cadence/reader/layout.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 

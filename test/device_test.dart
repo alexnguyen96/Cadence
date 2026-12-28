@@ -1,13 +1,13 @@
 import 'dart:typed_data';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:canto/app.dart';
-import 'package:canto/data/files.dart';
-import 'package:canto/data/settings.dart';
-import 'package:canto/data/storage.dart';
-import 'package:canto/player/browse.dart';
-import 'package:canto/player/system.dart';
-import 'package:canto/podcasts/choices.dart';
+import 'package:cadence/app.dart';
+import 'package:cadence/data/files.dart';
+import 'package:cadence/data/settings.dart';
+import 'package:cadence/data/storage.dart';
+import 'package:cadence/player/browse.dart';
+import 'package:cadence/player/system.dart';
+import 'package:cadence/podcasts/choices.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fakes.dart';

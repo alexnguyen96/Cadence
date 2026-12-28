@@ -1,6 +1,6 @@
-import 'package:canto/data/settings.dart';
-import 'package:canto/ui/reader.dart';
-import 'package:canto/ui/reader_sheets.dart';
+import 'package:cadence/data/settings.dart';
+import 'package:cadence/ui/reader.dart';
+import 'package:cadence/ui/reader_sheets.dart';
 import 'package:flutter_test/flutter_test.dart' hide Skip;
 
 import 'screens.dart';

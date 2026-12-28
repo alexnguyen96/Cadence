@@ -1,13 +1,13 @@
 import 'dart:convert';
 
-import 'package:canto/app.dart';
-import 'package:canto/data/secrets.dart';
-import 'package:canto/podcasts/ads/check.dart';
-import 'package:canto/podcasts/ads/sources.dart';
-import 'package:canto/podcasts/choices.dart';
-import 'package:canto/podcasts/directory.dart';
-import 'package:canto/podcasts/models.dart';
-import 'package:canto/ui/theme.dart';
+import 'package:cadence/app.dart';
+import 'package:cadence/data/secrets.dart';
+import 'package:cadence/podcasts/ads/check.dart';
+import 'package:cadence/podcasts/ads/sources.dart';
+import 'package:cadence/podcasts/choices.dart';
+import 'package:cadence/podcasts/directory.dart';
+import 'package:cadence/podcasts/models.dart';
+import 'package:cadence/ui/theme.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart' hide Skip;
@@ -370,9 +370,9 @@ void main() {
         (_, _) => {
           'results': [
             for (final (t, by) in [
-              ('The Long Way Home', 'Canto Radio'),
+              ('The Long Way Home', 'Cadence Radio'),
               ('The Long Way', 'Someone Else'),
-              ('The Long Way', 'Canto Radio and Friends'),
+              ('The Long Way', 'Cadence Radio and Friends'),
             ])
               {
                 'collectionName': t,
@@ -391,10 +391,10 @@ void main() {
           id: 'p',
           source: ShowSource.pocketcasts,
           title: 'The Long Way',
-          author: 'Canto Radio',
+          author: 'Cadence Radio',
         ),
       ),
-      'https://is1-ssl.mzstatic.com/23/1200x1200bb.jpg',
+      'https://is1-ssl.mzstatic.com/25/1200x1200bb.jpg',
     );
     expect(
       await d.picture(

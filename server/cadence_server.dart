@@ -1,20 +1,22 @@
-/// Serves Canto's web app, and takes its requests to other servers.
+/// Serves Cadence's web app, and takes its requests to other servers.
 ///
 /// A browser only lets a page read from servers that allow that page, and few
 /// podcasts, and no BookOrbit, do. Here everything has one address: the app
 /// asks this server, which asks the others.
 ///
-///     dart server/canto_server.dart
+///     dart server/cadence_server.dart
 ///
 /// Settings come from the environment:
 ///
-/// - CANTO_FILES: the folder with the web app, `web` if left out.
-/// - CANTO_PORT: 8080 if left out.
-/// - CANTO_PASSWORD: asked for once in every browser. Set one when the server
+/// - CADENCE_FILES: the folder with the web app, `web` if left out.
+/// - CADENCE_PORT: 8080 if left out.
+/// - CADENCE_PASSWORD: asked for once in every browser. Set one when the server
 ///   can be reached from the internet, or strangers can send requests through.
-/// - CANTO_SERVERS: servers on your own network that Canto may reach, divided
-///   by commas, as in `http://audiobookshelf:80, 192.168.1.10:3000`. Any other
-///   private address is refused; public ones need no entry.
+/// - CADENCE_SERVERS: servers on your own network that Cadence may reach,
+///   divided by commas, as in `http://audiobookshelf:80, 192.168.1.10:3000`.
+///   Any other private address is refused; public ones need no entry.
+///
+/// The app was called Canto before. Settings that begin with CANTO_ still work.
 ///
 /// Uses nothing but Dart itself.
 library;
@@ -29,16 +31,16 @@ const version = String.fromEnvironment('VERSION', defaultValue: '1.0.0');
 
 Future<void> main() async {
   final env = Platform.environment;
-  final server = CantoServer(
-    files: Directory(env['CANTO_FILES'] ?? 'web'),
-    password: env['CANTO_PASSWORD'] ?? '',
-    servers: (env['CANTO_SERVERS'] ?? '')
+  final server = CadenceServer(
+    files: Directory(setting(env, 'FILES') ?? 'web'),
+    password: setting(env, 'PASSWORD') ?? '',
+    servers: (setting(env, 'SERVERS') ?? '')
         .split(RegExp(r'[,\s]+'))
         .where((s) => s.isNotEmpty),
   );
-  final port = await server.start(int.parse(env['CANTO_PORT'] ?? '8080'));
+  final port = await server.start(int.parse(setting(env, 'PORT') ?? '8080'));
   stdout.writeln(
-    'Canto $version on port $port'
+    'Cadence $version on port $port'
     '${server.password.isEmpty ? ', without a password' : ''}'
     '${server.own.isEmpty ? '' : ', with ${server.own.join(', ')}'}',
   );
@@ -50,6 +52,11 @@ Future<void> main() async {
   await server.stop();
   exit(0);
 }
+
+/// A setting by its present name, or by the one from when the app was called
+/// Canto. A password set back then must not stop counting.
+String? setting(Map<String, String> env, String name) =>
+    env['CADENCE_$name'] ?? env['CANTO_$name'];
 
 /// What a container sends to stop, or somebody at a keyboard.
 abstract final class StreamGroup {
@@ -69,8 +76,8 @@ class Refusal implements Exception {
   final String message;
 }
 
-class CantoServer {
-  CantoServer({
+class CadenceServer {
+  CadenceServer({
     required this.files,
     this.password = '',
     Iterable<String> servers = const [],
@@ -94,7 +101,7 @@ class CantoServer {
   HttpServer? _http;
   late final HttpClient _client = HttpClient()
     ..autoUncompress = false
-    ..userAgent = 'Canto/$version'
+    ..userAgent = 'Cadence/$version'
     ..connectionTimeout = const Duration(seconds: 15)
     ..findProxy = null
     ..connectionFactory = _connect;
@@ -132,7 +139,8 @@ class CantoServer {
     final out = r.response;
     try {
       final path = r.uri.path;
-      if (path == '/canto.json') {
+      // Browsers may still have the app from when it was called Canto.
+      if (path == '/cadence.json' || path == '/canto.json') {
         await _about(r);
       } else if (path.startsWith('/through/')) {
         await _through(r);
@@ -158,7 +166,7 @@ class CantoServer {
         ..statusCode = status
         ..headers.contentType = ContentType.json
         ..headers.set('Cache-Control', 'no-store');
-      if (about != null) out.headers.set('X-Canto', about);
+      if (about != null) out.headers.set('X-Cadence', about);
       out.write(jsonEncode(body));
     } on StateError {
       // It had begun to answer already.
@@ -211,7 +219,7 @@ class CantoServer {
   }
 
   Future<void> _stale(HttpResponse out) => _say(out, 403, const {
-    'message': 'Canto’s server was started anew. Load the page again.',
+    'message': 'Cadence’s server was started anew. Load the page again.',
   }, about: 'key');
 
   /// Takes as long for a wrong answer as for a right one.
@@ -288,7 +296,7 @@ class CantoServer {
     final [given, ...ticket] = parts[2].split('~');
     if (!_same(given, key)) return _stale(r.response);
     if (parts[3] != 'https' && parts[3] != 'http') {
-      throw Refusal(400, 'Canto only goes to web addresses.');
+      throw Refusal(400, 'Cadence only goes to web addresses.');
     }
     Uri to;
     try {
@@ -336,9 +344,9 @@ class CantoServer {
           'The server has moved to ${then.origin}. Use that address.',
         );
       }
-      if (hops == 8) throw Refusal(502, 'The server sends Canto in circles.');
+      if (hops == 8) throw Refusal(502, 'The server sends Cadence in circles.');
       if (!then.isScheme('http') && !then.isScheme('https')) {
-        throw Refusal(502, 'The server sends Canto somewhere else.');
+        throw Refusal(502, 'The server sends Cadence somewhere else.');
       }
       // A sign-in is for the server it was made for.
       if (then.origin != to.origin) headers.remove('authorization');
@@ -358,9 +366,9 @@ class CantoServer {
     });
     out
       ..contentLength = from.contentLength
-      ..headers.set('X-Canto-Url', to.toString())
+      ..headers.set('X-Cadence-Url', to.toString())
       // What others send is looked at, never run: it comes from the address
-      // that Canto itself has.
+      // that Cadence itself has.
       ..headers.set('Content-Security-Policy', "sandbox; default-src 'none'")
       ..headers.set('X-Content-Type-Options', 'nosniff')
       ..headers.set('Cross-Origin-Resource-Policy', 'same-origin');
@@ -423,7 +431,7 @@ class CantoServer {
       throw Refusal(
         403,
         '${url.host}:${url.port} is on a private network. Add it to '
-        'CANTO_SERVERS where Canto’s server is set up.',
+        'CADENCE_SERVERS where Cadence’s server is set up.',
       );
     }
     Socket? open;

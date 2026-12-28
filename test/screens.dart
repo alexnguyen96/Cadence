@@ -1,11 +1,11 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:canto/app.dart';
-import 'package:canto/core/models.dart';
-import 'package:canto/main.dart';
-import 'package:canto/podcasts/models.dart';
-import 'package:canto/reader/curl.dart';
+import 'package:cadence/app.dart';
+import 'package:cadence/core/models.dart';
+import 'package:cadence/main.dart';
+import 'package:cadence/podcasts/models.dart';
+import 'package:cadence/reader/curl.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -87,7 +87,7 @@ Future<void> start(WidgetTester t, {Size size = phone}) async {
 }
 
 Future<void> visit(WidgetTester t, [Widget? home]) async {
-  await t.pumpWidget(CantoApp(app, home: home));
+  await t.pumpWidget(CadenceApp(app, home: home));
   await settle(t);
 }
 

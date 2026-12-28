@@ -9,6 +9,8 @@ plugins {
 val keystore: String? = System.getenv("ANDROID_KEYSTORE")?.takeIf { it.isNotEmpty() }
 
 android {
+    // The app was called Canto before. Its ID stays: with another one, Android
+    // would install a second, empty app.
     namespace = "dev.canto.canto"
     compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
@@ -32,6 +34,7 @@ android {
                 val password = System.getenv("ANDROID_KEYSTORE_PASSWORD")
                 storeFile = file(keystore)
                 storePassword = password
+                // As in the keys that tool/android_key.sh has made all along.
                 keyAlias = "canto"
                 keyPassword = password
             }

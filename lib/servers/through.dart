@@ -19,7 +19,7 @@ enum Way {
   locked,
 }
 
-/// Takes requests through Canto's own server, where there is one.
+/// Takes requests through Cadence's own server, where there is one.
 class Through extends http.BaseClient {
   Through(this._inner, this.home, {this.password, this.keep});
   final http.Client _inner;
@@ -34,7 +34,7 @@ class Through extends http.BaseClient {
   Way way = Way.unknown;
   String _key = '';
 
-  Uri get _about => home.resolve('canto.json');
+  Uri get _about => home.resolve('cadence.json');
 
   Future<void>? _finding;
 
@@ -125,7 +125,7 @@ class Through extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (way == Way.unknown) await find();
     if (way == Way.locked) {
-      throw http.ClientException('Canto’s server wants its password.');
+      throw http.ClientException('Cadence’s server wants its password.');
     }
     final body = await request.finalize().toBytes();
     http.Request copy() {
@@ -143,7 +143,7 @@ class Through extends http.BaseClient {
     }
 
     final r = await _inner.send(copy());
-    if (r.statusCode != 403 || r.headers['x-canto'] != 'key') return r;
+    if (r.statusCode != 403 || r.headers['x-cadence'] != 'key') return r;
     // The server was started anew and has another key.
     await r.stream.drain<void>();
     await find();

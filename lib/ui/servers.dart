@@ -159,7 +159,7 @@ class ServerSign extends StatelessWidget {
           (p.problem == null ? 'Looking for episodes…' : 'Trying again…');
     }
     if (p.problem case final trouble?) {
-      return p.unreachable ? '$trouble Canto keeps trying.' : trouble;
+      return p.unreachable ? '$trouble Cadence keeps trying.' : trouble;
     }
     return switch (p.heardFrom) {
       final at? => 'Connected, ${ago(at)}',
@@ -173,7 +173,7 @@ class ServerSign extends StatelessWidget {
       return lib.syncing.contains(a.id)
           ? 'Trying again…'
           : lib.unreachable.contains(a.id)
-          ? '$trouble Canto keeps trying.'
+          ? '$trouble Cadence keeps trying.'
           : trouble;
     }
     if (lib.syncing.contains(a.id)) return 'Looking for books…';

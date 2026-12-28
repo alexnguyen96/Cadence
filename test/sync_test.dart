@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:canto/app.dart';
-import 'package:canto/core/models.dart';
-import 'package:canto/data/storage.dart';
-import 'package:canto/main.dart';
-import 'package:canto/ui/book_page.dart';
-import 'package:canto/ui/library_page.dart';
-import 'package:canto/ui/servers.dart';
+import 'package:cadence/app.dart';
+import 'package:cadence/core/models.dart';
+import 'package:cadence/data/storage.dart';
+import 'package:cadence/main.dart';
+import 'package:cadence/ui/book_page.dart';
+import 'package:cadence/ui/library_page.dart';
+import 'package:cadence/ui/servers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -232,7 +232,7 @@ void main() {
   testWidgets('servers that cannot be reached are asked again', (t) async {
     await t.runAsync(() => signIn(both: true));
     final lib = app.library;
-    await t.pumpWidget(CantoApp(app, home: const LibraryPage()));
+    await t.pumpWidget(CadenceApp(app, home: const LibraryPage()));
     await settle(t);
     // Also on a screen on its side, which has no large title.
     Finder sign(String label) => find.bySemanticsLabel('Servers, $label');
@@ -253,7 +253,7 @@ void main() {
     expect(find.textContaining('Bad gateway'), findsNothing);
     await t.tap(sign('trouble with BookOrbit'));
     await settle(t);
-    expect(find.textContaining('Canto keeps trying'), findsOneWidget);
+    expect(find.textContaining('Cadence keeps trying'), findsOneWidget);
     expect(find.text('Try Again'), findsOneWidget);
 
     // Nobody does anything, and it is there again.
@@ -277,7 +277,7 @@ void main() {
     for (final title in ['Emma', 'Pride and Prejudice']) {
       final b = named(title);
       await t.runAsync(() => app.library.desk(b)!.rights());
-      await t.pumpWidget(CantoApp(app, home: BookPage(b)));
+      await t.pumpWidget(CadenceApp(app, home: BookPage(b)));
       await settle(t);
       await t.tap(find.bySemanticsLabel('More').hitTestable().first);
       await settle(t);

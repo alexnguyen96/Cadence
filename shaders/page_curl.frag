@@ -2,7 +2,7 @@
 
 // SPDX-License-Identifier: GPL-3.0-or-later
 // From Absorb, https://github.com/pounat/absorb, copyright its authors.
-// Changed for Canto in December 2026: the back can carry the next page, and a
+// Changed for Cadence in December 2026: the back can carry the next page, and a
 // page may turn around the middle of a spread.
 
 #include <flutter/runtime_effect.glsl>

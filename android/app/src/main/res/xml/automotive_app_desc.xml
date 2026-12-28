@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Lets Android Auto list Canto among the players. -->
+<!-- Lets Android Auto list Cadence among the players. -->
 <automotiveApp>
     <uses name="media" />
 </automotiveApp>

@@ -1,8 +1,9 @@
-// Lets Canto start without a connection.
+// Lets Cadence start without a connection.
 //
 // What the server has is always asked for first, so that a new version is seen
-// at once; the last answer is kept for when there is none. Only Canto's own
+// at once; the last answer is kept for when there is none. Only Cadence's own
 // files are kept here: books and episodes are the app's business.
+// The name is from when the app was called Canto; what is kept stays in use.
 const NAME = 'canto-shell';
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -28,7 +29,7 @@ function isOurs(address) {
   if (url.origin !== home.origin || !url.pathname.startsWith(home.pathname)) return false;
   const path = url.pathname.slice(home.pathname.length);
   // The way through to other servers, see server/.
-  return !path.startsWith('through/') && path !== 'canto.json';
+  return !path.startsWith('through/') && path !== 'cadence.json';
 }
 
 self.addEventListener('fetch', (e) => {

@@ -132,7 +132,7 @@ class Library extends ChangeNotifier {
       switch (refused[a.id]) {
         final why? =>
           'It did not take your changes: '
-              '${why.endsWith('.') ? why : '$why.'} Canto keeps them, and '
+              '${why.endsWith('.') ? why : '$why.'} Cadence keeps them, and '
               'tries again.',
         null => null,
       };
@@ -571,7 +571,7 @@ class Library extends ChangeNotifier {
       if (e.isOffline || e.status >= 500) unreachable.add(id);
     } catch (e) {
       debugPrint('$e');
-      problems[id] = 'The server answered in a way Canto does not know.';
+      problems[id] = 'The server answered in a way Cadence does not know.';
     } finally {
       syncing.remove(id);
       notifyListeners();

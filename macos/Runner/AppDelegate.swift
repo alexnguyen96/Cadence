@@ -22,13 +22,13 @@ class AppDelegate: FlutterAppDelegate {
 }
 
 /// Notices of new episodes. See lib/device/device.dart.
-final class CantoSystem: NSObject, UNUserNotificationCenterDelegate {
-  static let shared = CantoSystem()
+final class CadenceSystem: NSObject, UNUserNotificationCenterDelegate {
+  static let shared = CadenceSystem()
   private var channel: FlutterMethodChannel?
 
   func attach(_ messenger: FlutterBinaryMessenger) {
     UNUserNotificationCenter.current().delegate = self
-    let channel = FlutterMethodChannel(name: "canto/system", binaryMessenger: messenger)
+    let channel = FlutterMethodChannel(name: "cadence/system", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in self?.answer(call, result) }
     self.channel = channel
   }

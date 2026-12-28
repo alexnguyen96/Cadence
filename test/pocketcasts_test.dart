@@ -2,14 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:canto/app.dart';
-import 'package:canto/data/storage.dart';
-import 'package:canto/main.dart';
-import 'package:canto/podcasts/choices.dart';
-import 'package:canto/podcasts/models.dart';
-import 'package:canto/podcasts/proto.dart';
-import 'package:canto/ui/podcasts_page.dart';
-import 'package:canto/ui/servers.dart';
+import 'package:cadence/app.dart';
+import 'package:cadence/data/storage.dart';
+import 'package:cadence/main.dart';
+import 'package:cadence/podcasts/choices.dart';
+import 'package:cadence/podcasts/models.dart';
+import 'package:cadence/podcasts/proto.dart';
+import 'package:cadence/ui/podcasts_page.dart';
+import 'package:cadence/ui/servers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -344,7 +344,7 @@ void main() {
     expect(pc.of(2).single.maybeNumber(9), 500);
   });
 
-  test('Up Next goes both ways and keeps what only Canto knows', () async {
+  test('Up Next goes both ways and keeps what only Cadence knows', () async {
     final (app, pc, net) = await signedIn((pc) => pc.line = [uuid(11)]);
     final pods = app.podcasts;
     net.on(
@@ -487,7 +487,7 @@ void main() {
   testWidgets('a dot tells of Pocket Casts, and it mends itself', (t) async {
     final (app, _, net) = (await t.runAsync(signedIn))!;
     final pods = app.podcasts;
-    await t.pumpWidget(CantoApp(app, home: const PodcastsPage()));
+    await t.pumpWidget(CadenceApp(app, home: const PodcastsPage()));
     await settle(t);
     Finder sign(String label) => find.bySemanticsLabel('Servers, $label');
     expect(sign('connected'), findsOneWidget);
@@ -500,7 +500,7 @@ void main() {
     expect(find.textContaining('cannot be reached'), findsNothing);
     await t.tap(sign('not connected'));
     await settle(t);
-    expect(find.textContaining('Canto keeps trying'), findsOneWidget);
+    expect(find.textContaining('Cadence keeps trying'), findsOneWidget);
     expect(find.text('Try Again'), findsOneWidget);
 
     // Nobody does anything, and it is there again.
@@ -510,7 +510,7 @@ void main() {
     expect(sign('connected'), findsOneWidget);
     expect(pods.problem, isNull);
 
-    // Nothing is tried while Canto is in the background, and at once after.
+    // Nothing is tried while Cadence is in the background, and at once after.
     net.offline = true;
     unawaited(pods.syncSoon(now: true));
     await t.pump(const Duration(seconds: 3));

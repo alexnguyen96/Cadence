@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 Future<void> loadFonts() async {
   final sdk = File(Platform.resolvedExecutable).parent.parent.parent.parent;
   for (final (family, files) in [
-    ('Canto Display', ['assets/fonts/SourceSerif4Display-Bold.ttf']),
+    ('Cadence Display', ['assets/fonts/SourceSerif4Display-Bold.ttf']),
     (
       'Source Serif',
       [

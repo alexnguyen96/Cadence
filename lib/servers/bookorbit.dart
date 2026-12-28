@@ -64,7 +64,7 @@ class BookOrbit extends BookServer {
         'password': password,
         // The tokens come in the answer rather than as cookies.
         'clientKind': 'native',
-        'deviceLabel': 'Canto',
+        'deviceLabel': 'Cadence',
       },
       signed: false,
     ) as Json;

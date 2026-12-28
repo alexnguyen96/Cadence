@@ -71,7 +71,7 @@ class ReadingNow extends StatelessWidget {
                   const Padding(padding: EdgeInsets.all(60), child: Spinner())
                 else if (lib.length == 0 && !lib.hasServer) ...[
                   Empty(
-                    'Welcome to Canto',
+                    'Welcome to Cadence',
                     'Books, audiobooks and podcasts in one place. Connect '
                         'your Audiobookshelf or BookOrbit server, or open '
                         'files from this device.',

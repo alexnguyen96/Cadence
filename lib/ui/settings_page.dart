@@ -22,7 +22,7 @@ import 'show_settings.dart' show effectRows, switchNotices;
 import 'theme.dart';
 import 'widgets.dart';
 
-const _source = 'https://github.com/alexnguyen96/Canto';
+const _source = 'https://github.com/alexnguyen96/Cadence';
 
 Future<void> openSettings(BuildContext context) =>
     showPages(context, const _Root());
@@ -216,7 +216,7 @@ class _Root extends StatelessWidget {
               'Licences',
               onTap: () => showLicensePage(
                 context: context,
-                applicationName: 'Canto',
+                applicationName: 'Cadence',
                 applicationVersion: appVersion,
                 useRootNavigator: true,
               ),
@@ -454,7 +454,7 @@ class _KeysPageState extends State<_KeysPage> {
       padding: const EdgeInsets.fromLTRB(28, 0, 28, 20),
       child: Text(
         'SponsorBlock knows an episode by its YouTube video or its Spotify '
-        'page. Canto follows the links in the notes and on the episode’s own '
+        'page. Cadence follows the links in the notes and on the episode’s own '
         'page. With a key of yours it can also search for them; the names of '
         'the show and the episode are sent then. Keys stay in this device’s '
         'key storage.',
@@ -845,7 +845,7 @@ class _SignInSheetState extends State<SignInSheet> {
     } catch (e) {
       debugPrint('$e');
       _problem =
-          'The server answered in a way Canto does not know. Is the '
+          'The server answered in a way Cadence does not know. Is the '
           'address right?';
     }
     if (mounted) setState(() => _busy = false);

@@ -1,6 +1,6 @@
 # Notices
 
-Canto is licensed under the GNU Affero General Public License, version 3 only
+Cadence is licensed under the GNU Affero General Public License, version 3 only
 (see `LICENSE`). It contains work by others, under these terms.
 
 ## Absorb: the page curl
@@ -8,8 +8,8 @@ Canto is licensed under the GNU Affero General Public License, version 3 only
 `shaders/page_curl.frag` and `lib/reader/curl.dart` come from
 [Absorb](https://github.com/pounat/absorb), copyright its authors, and are
 licensed under the GNU General Public License, version 3 or later (see
-`LICENSES/GPL-3.0.txt`). They were changed for Canto in December 2026: pages are
-painted by Canto's own reader, the back of a page can carry the next one, and
+`LICENSES/GPL-3.0.txt`). They were changed for Cadence in December 2026: pages are
+painted by Cadence's own reader, the back of a page can carry the next one, and
 pages turn around the middle of a spread. The two licences allow each other in
 section 13 of both.
 
@@ -42,7 +42,7 @@ section 13 of both.
 
 ## SponsorBlock: marked sponsors
 
-Canto asks [SponsorBlock](https://sponsor.ajay.app) which parts of an episode are
+Cadence asks [SponsorBlock](https://sponsor.ajay.app) which parts of an episode are
 sponsors. Its data is licensed under
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). None of it is
 in this repository.
@@ -64,4 +64,4 @@ Source Serif 4 by Adobe and Inter by the Inter Project Authors are in
 ## Names
 
 Books, Audiobookshelf, BookOrbit and Pocket Casts belong to their owners. None
-of them made, checked or supports Canto.
+of them made, checked or supports Cadence.

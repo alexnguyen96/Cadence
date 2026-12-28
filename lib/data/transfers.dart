@@ -18,6 +18,7 @@ class Transfers {
   Transfers._();
   static final instance = Transfers._();
 
+  /// The app's first name, which downloads from before an update still carry.
   static const _group = 'canto';
   final _downloader = FileDownloader();
   final _waiting = <String, _Waiting>{};

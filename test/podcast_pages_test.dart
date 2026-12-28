@@ -1,15 +1,15 @@
 import 'dart:async';
 
-import 'package:canto/podcasts/choices.dart';
-import 'package:canto/podcasts/models.dart';
-import 'package:canto/ui/episode_lists.dart';
-import 'package:canto/ui/episodes.dart';
-import 'package:canto/ui/folder_pages.dart';
-import 'package:canto/ui/player_sheets.dart';
-import 'package:canto/ui/podcast_pages.dart';
-import 'package:canto/ui/podcasts_page.dart';
-import 'package:canto/ui/widgets.dart';
-import 'package:canto/ui/reading_now.dart';
+import 'package:cadence/podcasts/choices.dart';
+import 'package:cadence/podcasts/models.dart';
+import 'package:cadence/ui/episode_lists.dart';
+import 'package:cadence/ui/episodes.dart';
+import 'package:cadence/ui/folder_pages.dart';
+import 'package:cadence/ui/player_sheets.dart';
+import 'package:cadence/ui/podcast_pages.dart';
+import 'package:cadence/ui/podcasts_page.dart';
+import 'package:cadence/ui/widgets.dart';
+import 'package:cadence/ui/reading_now.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart' hide Skip;
 

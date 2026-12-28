@@ -11,7 +11,7 @@ Future<Book> addFile(Library library, String name, Uint8List bytes) async {
   final format = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
   if (!const {'epub', 'kepub', 'pdf', 'cbz'}.contains(format)) {
     throw FormatException(
-      'Canto opens EPUB, PDF and CBZ files, not '
+      'Cadence opens EPUB, PDF and CBZ files, not '
       '${format.isEmpty ? 'this one' : format.toUpperCase()}.',
     );
   }

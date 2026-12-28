@@ -210,10 +210,10 @@ class Audiobookshelf extends BookServer {
       {
         'deviceInfo': {
           'deviceId': device,
-          'clientName': 'Canto',
+          'clientName': 'Cadence',
           'clientVersion': appVersion,
         },
-        'mediaPlayer': 'Canto',
+        'mediaPlayer': 'Cadence',
         'forceDirectPlay': true,
         'supportedMimeTypes': const [
           'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/flac', //

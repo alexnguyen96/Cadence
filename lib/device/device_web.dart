@@ -7,7 +7,7 @@ import 'device.dart';
 
 Device createDevice() => _Browser();
 
-/// Browsers show notices while Canto is open in a tab or as an app.
+/// Browsers show notices while Cadence is open in a tab or as an app.
 class _Browser extends Device {
   void Function(String)? _onOpen;
 

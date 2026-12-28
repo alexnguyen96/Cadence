@@ -9,13 +9,13 @@ import android.content.Context
 import android.os.Build
 import com.ryanheise.audioservice.AudioServicePlugin
 
-/** Looks for new episodes now and then, also while Canto is closed. */
+/** Looks for new episodes now and then, also while Cadence is closed. */
 class LookJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         // The engine the player and the screens use, or a new one, which looks
         // for new episodes as it starts.
         val engine = AudioServicePlugin.getFlutterEngine(this)
-        CantoSystem.on(engine).refresh { jobFinished(params, false) }
+        CadenceSystem.on(engine).refresh { jobFinished(params, false) }
         return true
     }
 

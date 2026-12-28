@@ -8,7 +8,8 @@
 # GitHub account, stores the key there as two repository secrets, and starts a
 # build. Whoever has the key can make an update that your phone accepts, so it
 # stays on this computer, in ~/canto-signing. GitHub cannot give it back: keep a
-# copy of that folder somewhere safe. Run again, it uses the key it has.
+# copy of that folder somewhere safe. Run again, it uses the key it has. The names
+# are from when the app was called Canto, so that it finds a key from back then.
 #
 #     tool/android_key.sh --make key.jks password.txt
 #
@@ -23,17 +24,17 @@ fail() { say "$*" >&2; exit 1; }
 make() {
   command -v openssl > /dev/null || fail "This needs openssl."
   part=$(mktemp -d)
-  CANTO_PASSWORD=$(openssl rand -hex 24)
-  export CANTO_PASSWORD
+  CADENCE_PASSWORD=$(openssl rand -hex 24)
+  export CADENCE_PASSWORD
   {
-    openssl req -x509 -newkey rsa:4096 -sha256 -days 10000 -subj /CN=Canto \
-      -keyout "$part/key" -passout env:CANTO_PASSWORD -out "$part/certificate" &&
+    openssl req -x509 -newkey rsa:4096 -sha256 -days 10000 -subj /CN=Cadence \
+      -keyout "$part/key" -passout env:CADENCE_PASSWORD -out "$part/certificate" &&
       openssl pkcs12 -export -name canto -in "$part/certificate" -inkey "$part/key" \
-        -passin env:CANTO_PASSWORD -passout env:CANTO_PASSWORD -out "$part/store"
+        -passin env:CADENCE_PASSWORD -passout env:CADENCE_PASSWORD -out "$part/store"
   } 2> "$part/log" || { cat "$part/log" >&2; rm -rf "$part"; exit 1; }
-  say "$CANTO_PASSWORD" > "$2"
+  say "$CADENCE_PASSWORD" > "$2"
   mv "$part/store" "$1"
-  unset CANTO_PASSWORD
+  unset CADENCE_PASSWORD
   rm -rf "$part"
 }
 
@@ -106,5 +107,5 @@ if "$gh" workflow run canto.yml --repo "$repo" --ref main; then
   say "https://github.com/$repo/actions"
 fi
 say
-say "Uninstall the Canto that is on your phone once, then install the new one."
+say "Uninstall the Cadence that is on your phone once, then install the new one."
 say "Updates install over it from then on. Keep a copy of $folder."

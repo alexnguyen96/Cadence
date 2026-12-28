@@ -272,7 +272,7 @@ class _PodcastsPageState extends State<PodcastsPage> {
       if (pods.shows.isNotEmpty)
         MenuItem('Export OPML…', () async {
           await FilePicker.saveFile(
-            fileName: 'Canto Podcasts.opml',
+            fileName: 'Cadence Podcasts.opml',
             bytes: utf8.encode(writeOpml(pods.shows)),
             mimeType: 'text/x-opml',
           );

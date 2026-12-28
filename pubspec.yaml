@@ -1,4 +1,4 @@
-name: canto
+name: cadence
 description: "Books, audiobooks and podcasts from your own servers, in one quiet app."
 publish_to: 'none'
 version: 1.0.0+1
@@ -48,7 +48,7 @@ flutter:
     - shaders/page_curl.frag
   fonts:
     # The large titles, and one of the reader's fonts.
-    - family: Canto Display
+    - family: Cadence Display
       fonts:
         - asset: assets/fonts/SourceSerif4Display-Bold.ttf
           weight: 700

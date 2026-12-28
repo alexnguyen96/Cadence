@@ -1,9 +1,13 @@
-name: Canto
+name: Cadence
 
-# Builds Canto for iPhone, Android, Mac and the web, and publishes them as a
+# Builds Cadence for iPhone, Android, Mac and the web, and publishes them as a
 # release that FlareStore and similar apps update the iPhone app from. The iPhone and
 # Mac apps are not signed. See README.md for installing them and for the optional
 # secrets.
+#
+# The app was called Canto before. This file keeps its name, because GitHub counts
+# the runs by it: under another one the versions would start again at 1.0.1, and
+# phones would refuse them.
 on:
   workflow_dispatch:
     inputs:
@@ -16,7 +20,7 @@ on:
       - README.md
 
 concurrency:
-  group: canto-${{ github.ref }}
+  group: cadence-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -78,13 +82,13 @@ jobs:
           mkdir -p build/ipa/Payload
           cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
           cd build/ipa
-          zip -qry Canto-unsigned.ipa Payload
-          unzip -l Canto-unsigned.ipa | grep -q 'Payload/Runner.app/Runner$'
-          ls -lh Canto-unsigned.ipa
+          zip -qry Cadence-unsigned.ipa Payload
+          unzip -l Cadence-unsigned.ipa | grep -q 'Payload/Runner.app/Runner$'
+          ls -lh Cadence-unsigned.ipa
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: Canto-iPhone
-          path: build/ipa/Canto-unsigned.ipa
+          name: Cadence-iPhone
+          path: build/ipa/Cadence-unsigned.ipa
           if-no-files-found: error
 
   android:
@@ -105,7 +109,7 @@ jobs:
           KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          store="$RUNNER_TEMP/canto.jks"
+          store="$RUNNER_TEMP/cadence.jks"
           if [ -n "$KEY" ]; then
             printf '%s' "$KEY" | base64 -d > "$store"
           else
@@ -135,16 +139,16 @@ jobs:
       - name: Package
         run: |
           rm -f "$ANDROID_KEYSTORE"
-          mv build/app/outputs/flutter-apk/app-release.apk build/Canto.apk
-          ls -lh build/Canto.apk
+          mv build/app/outputs/flutter-apk/app-release.apk build/Cadence.apk
+          ls -lh build/Cadence.apk
           # Fails if the APK is not signed. The fingerprint is the same in every
           # version that installs over the last one.
           signer=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$signer" verify --print-certs build/Canto.apk | grep -i 'certificate SHA-256'
+          "$signer" verify --print-certs build/Cadence.apk | grep -i 'certificate SHA-256'
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: Canto-Android
-          path: build/Canto.apk
+          name: Cadence-Android
+          path: build/Cadence.apk
           if-no-files-found: error
 
   mac:
@@ -167,14 +171,14 @@ jobs:
       - name: Package
         run: |
           mkdir build/mac
-          ditto build/macos/Build/Products/Release/canto.app build/mac/Canto.app
-          codesign --verify --deep --strict build/mac/Canto.app
-          lipo -archs build/mac/Canto.app/Contents/MacOS/canto
-          ditto -c -k --keepParent build/mac/Canto.app build/mac/Canto-Mac.zip
+          ditto build/macos/Build/Products/Release/cadence.app build/mac/Cadence.app
+          codesign --verify --deep --strict build/mac/Cadence.app
+          lipo -archs build/mac/Cadence.app/Contents/MacOS/cadence
+          ditto -c -k --keepParent build/mac/Cadence.app build/mac/Cadence-Mac.zip
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: Canto-Mac
-          path: build/mac/Canto-Mac.zip
+          name: Cadence-Mac
+          path: build/mac/Cadence-Mac.zip
           if-no-files-found: error
 
   web:
@@ -198,7 +202,7 @@ jobs:
       - *errors
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: Canto-web
+          name: Cadence-web
           path: build/web
           if-no-files-found: error
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
@@ -220,33 +224,33 @@ jobs:
           flutter-version-file: .fvmrc
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: Canto-web
+          name: Cadence-web
           path: ${{ runner.temp }}/image/web
       - name: Build
         run: |
           # On its own, away from the app's packages: it uses none of them.
-          cp server/canto_server.dart server/Dockerfile "$RUNNER_TEMP/image/"
+          cp server/cadence_server.dart server/Dockerfile "$RUNNER_TEMP/image/"
           cd "$RUNNER_TEMP/image"
           for arch in x64:amd64 arm64:arm64; do
-            dart compile exe canto_server.dart --target-os linux --target-arch "${arch%:*}" \
-              -DVERSION="$VERSION" -o "canto-server-${arch#*:}"
+            dart compile exe cadence_server.dart --target-os linux --target-arch "${arch%:*}" \
+              -DVERSION="$VERSION" -o "cadence-server-${arch#*:}"
           done
-          rm canto_server.dart
+          rm cadence_server.dart
           ls -lh
       - name: Try it
         run: |
           cd "$RUNNER_TEMP/image"
-          CANTO_FILES=web CANTO_PORT=8090 ./canto-server-amd64 & server=$!
+          CADENCE_FILES=web CADENCE_PORT=8090 ./cadence-server-amd64 & server=$!
           sleep 1
-          curl -fsS localhost:8090/canto.json | jq -e .through > /dev/null
-          curl -fsS localhost:8090/ | grep -q '<title>Canto</title>'
+          curl -fsS localhost:8090/cadence.json | jq -e .through > /dev/null
+          curl -fsS localhost:8090/ | grep -q '<title>Cadence</title>'
           kill $server
       - name: Publish the image
         env:
           TOKEN: ${{ github.token }}
           MAIN: ${{ github.ref_name == github.event.repository.default_branch }}
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/canto"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/cadence"
           docker buildx create --use > /dev/null
           push=()
           if [ "$MAIN" = true ]; then
@@ -276,7 +280,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: Canto-*
+          pattern: Cadence-*
           path: built
       - name: Release
         run: |
@@ -285,9 +289,9 @@ jobs:
             exit 0
           fi
           mkdir release
-          mv built/Canto-iPhone/Canto-unsigned.ipa release/Canto.ipa
-          mv built/Canto-Android/Canto.apk built/Canto-Mac/Canto-Mac.zip release/ || true
-          if [ -d built/Canto-web ]; then (cd built/Canto-web && zip -qr ../../release/Canto-web.zip .); fi
+          mv built/Cadence-iPhone/Cadence-unsigned.ipa release/Cadence.ipa
+          mv built/Cadence-Android/Cadence.apk built/Cadence-Mac/Cadence-Mac.zip release/ || true
+          if [ -d built/Cadence-web ]; then (cd built/Cadence-web && zip -qr ../../release/Cadence-web.zip .); fi
           last=$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[].tagName')
           if [ -n "$last" ]; then
             gh release download "$last" --pattern apps.json --output previous.json
@@ -296,11 +300,11 @@ jobs:
             git log -1 --format='- %s' > notes.txt
           fi
           if [ ! -s notes.txt ]; then echo '- Built again without changes' > notes.txt; fi
-          python3 tool/app_repo.py release/Canto.ipa --repo "$GITHUB_REPOSITORY" \
+          python3 tool/app_repo.py release/Cadence.ipa --repo "$GITHUB_REPOSITORY" \
             --tag "v$VERSION" --notes notes.txt --previous previous.json > release/apps.json
           jq -e --arg v "$VERSION" '.apps[0].versions[0].version == $v' release/apps.json
           gh release create "v$VERSION" --target "$GITHUB_SHA" --latest \
-            --title "Canto $VERSION" --notes-file notes.txt release/*
+            --title "Cadence $VERSION" --notes-file notes.txt release/*
 
   publish:
     name: Publish the web app

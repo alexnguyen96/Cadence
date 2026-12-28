@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // After Absorb's page_curl.dart, https://github.com/pounat/absorb, copyright
-// its authors. Changed for Canto in December 2026: it paints from pictures the
-// reader draws itself, and turns pages around the middle of a spread.
+// its authors. Changed for Cadence in December 2026: it paints from pictures
+// the reader draws itself, and turns pages around the middle of a spread.
 
 import 'dart:math';
 import 'dart:ui' as ui;

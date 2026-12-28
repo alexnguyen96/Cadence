@@ -3,15 +3,15 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:canto/app.dart';
-import 'package:canto/core/models.dart' show Json;
-import 'package:canto/data/files.dart';
-import 'package:canto/data/secrets.dart';
-import 'package:canto/data/settings.dart';
-import 'package:canto/data/storage.dart';
-import 'package:canto/device/device.dart';
-import 'package:canto/player/engine.dart';
-import 'package:canto/podcasts/choices.dart';
+import 'package:cadence/app.dart';
+import 'package:cadence/core/models.dart' show Json;
+import 'package:cadence/data/files.dart';
+import 'package:cadence/data/secrets.dart';
+import 'package:cadence/data/settings.dart';
+import 'package:cadence/data/storage.dart';
+import 'package:cadence/device/device.dart';
+import 'package:cadence/player/engine.dart';
+import 'package:cadence/podcasts/choices.dart';
 import 'package:flutter/painting.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -284,7 +284,7 @@ Future<void> drawCovers() async {
         text: TextSpan(
           text: t,
           style: TextStyle(
-            fontFamily: 'Canto Display',
+            fontFamily: 'Cadence Display',
             fontSize: size,
             height: 1.1,
             color: const Color(0xffffffff),
@@ -320,7 +320,7 @@ Future<void> drawCovers() async {
   await draw(
     'show',
     'Night Reading',
-    'Canto Radio',
+    'Cadence Radio',
     0xff274690,
     const Size(400, 400),
   );
@@ -757,7 +757,7 @@ void addPodcasts(FakeNet net) {
     ..on(
       'GET',
       'https://feeds.example/night',
-      (_, _) => feed('Night Reading', 'Canto Radio', 'show'),
+      (_, _) => feed('Night Reading', 'Cadence Radio', 'show'),
     )
     ..on(
       'GET',
@@ -775,7 +775,7 @@ void addPodcasts(FakeNet net) {
       (_, _) => {
         'results': [
           for (final (t, by, f, a) in const [
-            ('Night Reading', 'Canto Radio', 'night', 'show'),
+            ('Night Reading', 'Cadence Radio', 'night', 'show'),
             ('Field Notes', 'The Meadow', 'field', 'show2'),
             ('Slow Engines', 'M. Okafor', 'slow', 'show3'),
           ])
@@ -867,7 +867,7 @@ void addPodcasts(FakeNet net) {
             {
               'uuid': const ['show', 'show2', 'show3'][i % 3],
               'title': n,
-              'author': 'Canto Radio',
+              'author': 'Cadence Radio',
             },
         ],
       },

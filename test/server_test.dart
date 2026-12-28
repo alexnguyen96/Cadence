@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:canto/servers/through.dart';
+import 'package:cadence/servers/through.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
-import '../server/canto_server.dart';
+import '../server/cadence_server.dart';
 
 /// A server on the net that writes down what it is asked.
 class _Other {
@@ -56,14 +56,14 @@ void main() {
   late Directory files;
   late _Other other;
   late http.Client net;
-  final open = <CantoServer>[];
+  final open = <CadenceServer>[];
 
   Future<Uri> serve({
     String password = '',
     bool known = true,
     int port = 0,
   }) async {
-    final s = CantoServer(
+    final s = CadenceServer(
       files: files,
       password: password,
       servers: [if (known) other.base],
@@ -74,8 +74,8 @@ void main() {
   }
 
   setUp(() async {
-    files = Directory.systemTemp.createTempSync('canto');
-    File('${files.path}/index.html').writeAsStringSync('<p>Canto</p>');
+    files = Directory.systemTemp.createTempSync('cadence');
+    File('${files.path}/index.html').writeAsStringSync('<p>Cadence</p>');
     File('${files.path}/.secret').writeAsStringSync('no');
     Directory('${files.path}/a').createSync();
     File('${files.path}/a/main.js').writeAsStringSync('x' * 5000);
@@ -97,7 +97,7 @@ void main() {
   test('serves the app, and nothing beside it', () async {
     final home = await serve();
     final r = await net.get(home);
-    expect(r.body, '<p>Canto</p>');
+    expect(r.body, '<p>Cadence</p>');
     expect(r.headers['content-type'], startsWith('text/html'));
     final js = await net.get(home.resolve('a/main.js'));
     expect(js.body.length, 5000);
@@ -133,7 +133,7 @@ void main() {
     expect(asked.value('authorization'), 'Bearer t');
     expect(asked.value('x-mine'), '1');
     expect(asked.value('cookie'), isNull);
-    expect(asked.value('user-agent'), startsWith('Canto/'));
+    expect(asked.value('user-agent'), startsWith('Cadence/'));
     expect(asked.value('host'), '127.0.0.1:${other.port}');
     expect(r.headers['x-own'], 'yes');
     expect(r.headers['set-cookie'], isNull);
@@ -161,7 +161,7 @@ void main() {
     final second = _Other();
     await second.start('${other.base}/feed.xml');
     addTearDown(second.stop);
-    final s = CantoServer(files: files, servers: [other.base, second.base]);
+    final s = CadenceServer(files: files, servers: [other.base, second.base]);
     open.add(s);
     final port = await s.start(0, on: InternetAddress.loopbackIPv4);
     final way = Through(net, Uri.parse('http://127.0.0.1:$port/'));
@@ -172,7 +172,7 @@ void main() {
       headers: signed,
     );
     expect(near.body, 'GET /feed.xml?x=1');
-    expect(near.headers['x-canto-url'], '${other.base}/feed.xml?x=1');
+    expect(near.headers['x-cadence-url'], '${other.base}/feed.xml?x=1');
     expect(other.asked.last.headers.value('authorization'), 'Bearer t');
     final far = await way.get(
       Uri.parse('${second.base}/moved'),
@@ -191,7 +191,7 @@ void main() {
     await way.find();
     final r = await way.get(Uri.parse('${other.base}/feed.xml'));
     expect(r.statusCode, 403);
-    expect(r.body, contains('CANTO_SERVERS'));
+    expect(r.body, contains('CADENCE_SERVERS'));
     expect(other.asked, isEmpty);
     for (final (address, private) in [
       ('10.1.2.3', true),
@@ -214,7 +214,7 @@ void main() {
       ('2606:4700::1111', false),
     ]) {
       expect(
-        CantoServer.isPrivate(InternetAddress(address)),
+        CadenceServer.isPrivate(InternetAddress(address)),
         private,
         reason: address,
       );
@@ -260,10 +260,23 @@ void main() {
     expect(guess.statusCode, 403);
     // A form on another page can only send text.
     final form = await net.post(
-      home.resolve('canto.json'),
+      home.resolve('cadence.json'),
       body: '{"password":"sesame"}',
     );
     expect(form.statusCode, 405);
+  });
+
+  test('knows the names from when the app was called Canto', () async {
+    expect(setting({'CANTO_PASSWORD': 'old'}, 'PASSWORD'), 'old');
+    expect(
+      setting({'CANTO_PASSWORD': 'old', 'CADENCE_PASSWORD': 'new'}, 'PASSWORD'),
+      'new',
+    );
+    expect(setting({}, 'PASSWORD'), isNull);
+    final home = await serve();
+    final now = await net.get(home.resolve('cadence.json'));
+    expect(now.body, contains('through'));
+    expect((await net.get(home.resolve('canto.json'))).body, now.body);
   });
 
   test('goes straight where there is no such server', () async {

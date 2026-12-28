@@ -15,7 +15,7 @@
          the saved sign-ins would not come along. Many home servers have no
          certificate, so connections without one are allowed. -->
     <application
-        android:label="Canto"
+        android:label="Cadence"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true"

@@ -15,7 +15,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        CantoSystem.on(flutterEngine)
+        CadenceSystem.on(flutterEngine)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

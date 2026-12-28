@@ -50,7 +50,7 @@ Future<void> main() async {
   }
   final services = _services(SwitchingEngine(JustAudioEngine()));
   await services.load();
-  runApp(CantoApp(services));
+  runApp(CadenceApp(services));
   // None of these keeps the shelves waiting.
   services.device.listen(
     onOpen: (what) => _open(services, what),
@@ -133,8 +133,8 @@ void _open(Services services, String what, [int tries = 40]) {
 void _licences() {
   LicenseRegistry.addLicense(() async* {
     for (final (name, file) in const [
-      ('Canto', 'LICENSE'),
-      ('Canto, parts by others', 'NOTICE.md'),
+      ('Cadence', 'LICENSE'),
+      ('Cadence, parts by others', 'NOTICE.md'),
       ('Absorb', 'LICENSES/GPL-3.0.txt'),
       ('Source Serif, Inter', 'assets/fonts/LICENSE.txt'),
     ]) {
@@ -145,18 +145,18 @@ void _licences() {
   });
 }
 
-class CantoApp extends StatefulWidget {
-  const CantoApp(this.services, {super.key, this.home});
+class CadenceApp extends StatefulWidget {
+  const CadenceApp(this.services, {super.key, this.home});
   final Services services;
 
   /// Instead of the tabs, to show one screen in a test.
   final Widget? home;
 
   @override
-  State<CantoApp> createState() => _CantoAppState();
+  State<CadenceApp> createState() => _CadenceAppState();
 }
 
-class _CantoAppState extends State<CantoApp> {
+class _CadenceAppState extends State<CadenceApp> {
   late final AppLifecycleListener _life;
   DateTime _refreshed = DateTime.now();
 
@@ -214,7 +214,7 @@ class _CantoAppState extends State<CantoApp> {
             ThemeMode.system => MediaQuery.platformBrightnessOf(context),
           };
           return CupertinoApp(
-            title: 'Canto',
+            title: 'Cadence',
             debugShowCheckedModeBanner: false,
             theme: themeOf(brightness, eink: s.paper),
             // The licence page is Material's.
@@ -262,7 +262,7 @@ class _CantoAppState extends State<CantoApp> {
   }
 }
 
-/// Asks for the password of Canto's own server, once in every browser.
+/// Asks for the password of Cadence's own server, once in every browser.
 class _Locked extends StatefulWidget {
   const _Locked(this.way, this.onOpen);
   final Through way;
@@ -305,7 +305,7 @@ class _LockedState extends State<_Locked> {
 
   @override
   Widget build(BuildContext context) => CupertinoApp(
-    title: 'Canto',
+    title: 'Cadence',
     debugShowCheckedModeBanner: false,
     theme: themeOf(MediaQuery.platformBrightnessOf(context)),
     home: Builder(
@@ -317,7 +317,7 @@ class _LockedState extends State<_Locked> {
               constraints: const BoxConstraints(maxWidth: 320),
               child: Column(
                 children: [
-                  Text('Canto', style: context.headline),
+                  Text('Cadence', style: context.headline),
                   const SizedBox(height: 20),
                   CupertinoTextField(
                     controller: _text,
@@ -360,7 +360,7 @@ class _OtherTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CupertinoApp(
-    title: 'Canto',
+    title: 'Cadence',
     debugShowCheckedModeBanner: false,
     theme: themeOf(MediaQuery.platformBrightnessOf(context)),
     home: Builder(
@@ -369,7 +369,7 @@ class _OtherTab extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(40),
             child: Text(
-              'Canto is open in another tab.\nClose that one, then load this '
+              'Cadence is open in another tab.\nClose that one, then load this '
               'page again.',
               textAlign: TextAlign.center,
               style: context.body.copyWith(height: 1.5),

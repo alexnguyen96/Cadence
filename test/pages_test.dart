@@ -1,20 +1,20 @@
-import 'package:canto/ui/player.dart';
-import 'package:canto/ui/covers.dart';
+import 'package:cadence/ui/player.dart';
+import 'package:cadence/ui/covers.dart';
 
 import 'dart:async';
 
-import 'package:canto/core/models.dart';
-import 'package:canto/data/sections.dart';
-import 'package:canto/data/settings.dart';
-import 'package:canto/ui/book_page.dart';
-import 'package:canto/ui/episodes.dart' show Handle;
-import 'package:canto/ui/library_page.dart';
-import 'package:canto/ui/discover_page.dart';
-import 'package:canto/ui/podcast_pages.dart';
-import 'package:canto/ui/reading_now.dart';
-import 'package:canto/ui/search_page.dart';
-import 'package:canto/ui/settings_page.dart';
-import 'package:canto/ui/theme.dart';
+import 'package:cadence/core/models.dart';
+import 'package:cadence/data/sections.dart';
+import 'package:cadence/data/settings.dart';
+import 'package:cadence/ui/book_page.dart';
+import 'package:cadence/ui/episodes.dart' show Handle;
+import 'package:cadence/ui/library_page.dart';
+import 'package:cadence/ui/discover_page.dart';
+import 'package:cadence/ui/podcast_pages.dart';
+import 'package:cadence/ui/reading_now.dart';
+import 'package:cadence/ui/search_page.dart';
+import 'package:cadence/ui/settings_page.dart';
+import 'package:cadence/ui/theme.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart' hide Skip;
 

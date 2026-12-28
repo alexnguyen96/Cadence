@@ -1,12 +1,12 @@
 import 'dart:typed_data';
 
-import 'package:canto/app.dart';
-import 'package:canto/podcasts/ads/mp3.dart';
-import 'package:canto/podcasts/archive_rules.dart';
-import 'package:canto/podcasts/choices.dart';
-import 'package:canto/podcasts/effects.dart';
-import 'package:canto/podcasts/models.dart';
-import 'package:canto/player/player.dart';
+import 'package:cadence/app.dart';
+import 'package:cadence/podcasts/ads/mp3.dart';
+import 'package:cadence/podcasts/archive_rules.dart';
+import 'package:cadence/podcasts/choices.dart';
+import 'package:cadence/podcasts/effects.dart';
+import 'package:cadence/podcasts/models.dart';
+import 'package:cadence/player/player.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fakes.dart';

@@ -18,7 +18,7 @@ Future<void> switchNotices(BuildContext context, bool on) async {
     if (context.mounted) {
       say(
         context,
-        "Allow Canto's notifications in the system's settings first",
+        "Allow Cadence's notifications in the system's settings first",
       );
     }
     return;

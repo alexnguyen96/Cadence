@@ -218,7 +218,7 @@ class Folder {
   final String id;
   final String name;
 
-  /// One of Pocket Casts' twelve; Canto draws folders without colour.
+  /// One of Pocket Casts' twelve; Cadence draws folders without colour.
   final int color;
   final int position;
   final ShowOrder order;
