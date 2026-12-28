@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Without a paid Apple account the app cannot be sandboxed and still keep
-	     its sign-ins in the keychain. -->
+	<!-- In a sandbox the app would look for its data in another folder, and the
+	     books and places of everyone who has it already would seem to be gone. -->
 	<key>com.apple.security.app-sandbox</key>
 	<false/>
 </dict>

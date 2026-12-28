@@ -1081,9 +1081,11 @@ class Podcasts extends ChangeNotifier {
         // Its shows stay as they were.
       }
     }
+    // Those of a server that only wants its password again stay.
+    final accounts = {null, for (final a in library.accounts) a.id};
     _setShows([
       for (final s in _shows)
-        if (s.account == null || library.servers.containsKey(s.account)) s,
+        if (accounts.contains(s.account)) s,
     ]);
   }
 

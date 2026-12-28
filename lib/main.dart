@@ -82,14 +82,17 @@ void _staysUpright() {
   );
 }
 
-Services _services(AudioEngine engine) => Services(
-  storage: createStorage(),
-  secrets: const KeychainSecrets(),
-  files: createFiles(),
-  client: through ?? http.Client(),
-  device: Device.here(),
-  engine: engine,
-);
+Services _services(AudioEngine engine) {
+  final storage = createStorage();
+  return Services(
+    storage: storage,
+    secrets: systemSecrets(storage),
+    files: createFiles(),
+    client: through ?? http.Client(),
+    device: Device.here(),
+    engine: engine,
+  );
+}
 
 /// Runs without a screen, when an iPhone wakes a closed app to look for new
 /// episodes. See AppDelegate.swift.

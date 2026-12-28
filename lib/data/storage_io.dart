@@ -12,11 +12,24 @@ Future<bool> claimStorage() async => true;
 class _FileStorage implements Storage {
   Future<void> _tail = Future.value();
 
-  Future<File> _file(String name) async {
+  late final _folder = _open();
+
+  static Future<Directory> _open() async {
     final dir = await getApplicationSupportDirectory();
     if (!dir.existsSync()) await dir.create(recursive: true);
-    return File('${dir.path}/$name.json');
+    if (Platform.isMacOS) {
+      // The sign-ins are here too, so nobody else on this Mac may look inside.
+      try {
+        await Process.run('/bin/chmod', ['700', dir.path]);
+      } on ProcessException {
+        // The folder around it is closed to others anyway.
+      }
+    }
+    return dir;
   }
+
+  Future<File> _file(String name) async =>
+      File('${(await _folder).path}/$name.json');
 
   @override
   Future<String?> read(String name) async {

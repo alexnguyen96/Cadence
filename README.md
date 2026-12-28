@@ -128,6 +128,15 @@ because it is not signed with a paid Apple account. Choose **Open Anyway** under
 **System Settings, Privacy & Security**. Playback goes on when the window is
 closed; click the Dock icon to bring it back.
 
+Your sign-ins are in a file only your user account can open, in
+`~/Library/Application Support/dev.canto.canto`. Cadence does not use the keychain,
+because without a paid Apple signature macOS would ask for your password after every
+update. Other apps you run could read that file, and a copy of your disk or a Time
+Machine backup contains it, so keep FileVault on. If you used 1.0.33 or older on
+this Mac, sign in to your servers and Pocket Casts once more, and enter the keys for
+YouTube and Spotify again if you use them. Everything else is still there. The old
+entries stay in the keychain unused.
+
 ### Web
 
 Browsers only let a page talk to servers that allow it. BookOrbit and most
@@ -204,8 +213,8 @@ Cadence uses the interface BookOrbit's own web page uses. Its makers welcome oth
 apps but do not promise to keep it the same, so an update of BookOrbit can break
 something here.
 
-Sign-ins are kept in the keychain (iPhone, Mac), the Keystore (Android) or the
-browser's storage. Cadence has no analytics, statistics or ads of its own. Your
+Sign-ins are kept in the keychain (iPhone), the Keystore (Android), a file only you
+can open ([Mac](#mac)) or the browser's storage. Cadence has no analytics, statistics or ads of its own. Your
 servers are told your place, not how long you read or listen.
 
 ## Podcasts
