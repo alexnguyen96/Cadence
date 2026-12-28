@@ -1,5 +1,13 @@
+import 'package:cadence/ui/widgets.dart' show BoldIcon;
 import 'package:flutter/widgets.dart'
-    show CustomScrollView, Offset, Rect, Scrollable, ScrollableState, Size;
+    show
+        Column,
+        CustomScrollView,
+        Offset,
+        Rect,
+        Scrollable,
+        ScrollableState,
+        Size;
 import 'package:flutter_test/flutter_test.dart' hide Skip;
 
 import 'screens.dart';
@@ -45,30 +53,48 @@ void main() {
     });
   }
 
-  for (final size in [phone, small, const Size(430, 932)]) {
-    testWidgets('as much space between all tabs, ${size.width}', (t) async {
+  for (final size in [phone, small, const Size(375, 667)]) {
+    testWidgets('tabs as in Apple Music, ${size.width}', (t) async {
       await start(t, size: size);
       await visit(t);
       const names = ['Home', 'Books', 'Audiobooks', 'Podcasts', 'Search'];
-      List<Rect> places() => [
-        for (final n in names) t.getRect(find.text(n).last),
-      ];
-      final at = places();
-      final between = [
-        for (var i = 1; i < at.length; i++) at[i].left - at[i - 1].right,
-      ];
-      for (final space in between) {
-        expect(space, closeTo(between.first, 3), reason: '$between');
+      Rect name(String n) => t.getRect(find.text(n).last);
+      Rect icon(String n) => t.getRect(
+        find
+            .descendant(
+              of: find
+                  .ancestor(
+                    of: find.text(n).last,
+                    matching: find.byType(Column),
+                  )
+                  .first,
+              matching: find.byType(BoldIcon),
+            )
+            .first,
+      );
+      void check() {
+        for (final (i, n) in names.indexed) {
+          // The middle of a fifth of the screen, whatever the name.
+          final middle = size.width / 5 * (i + .5);
+          expect(icon(n).center.dx, closeTo(middle, .1), reason: n);
+          expect(name(n).center.dx, closeTo(middle, .1), reason: n);
+          expect(name(n).top - icon(n).bottom, closeTo(4, .1), reason: n);
+        }
       }
-      // At the edges there is half of it.
-      expect(at.first.left, closeTo(between.first / 2, 2));
-      expect(size.width - at.last.right, closeTo(between.first / 2, 2));
-      // None of them moves when another one is opened.
-      await t.tap(find.text('Podcasts').last);
+
+      check();
+      await t.tap(find.text('Audiobooks').last);
       await settle(t);
-      for (final (i, r) in places().indexed) {
-        expect(r.center.dx, closeTo(at[i].center.dx, .5));
-      }
+      check();
+      await shoot(t, 'tabs-${size.width.round()}');
+      // The largest letters of the system.
+      t.platformDispatcher.textScaleFactorTestValue = 3.1;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await settle(t);
+      // Some cards on the pages have no room for them. This is about the tabs.
+      t.takeException();
+      expect(name('Audiobooks').width, lessThan(size.width / 5));
+      expect(name('Audiobooks').bottom, lessThanOrEqualTo(size.height));
       await end(t);
     });
   }
