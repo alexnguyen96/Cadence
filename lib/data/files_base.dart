@@ -30,6 +30,9 @@ abstract interface class LocalFiles {
   /// Removes all of a folder.
   Future<void> clear(String folder);
 
+  /// The bytes in a folder, or null where only reading all of it would tell.
+  Future<int?> size(String folder);
+
   /// Saves [url] as [name] and returns its size. A file is only there once all
   /// of it is.
   Future<int> fetch(
@@ -61,6 +64,10 @@ class MemoryFiles implements LocalFiles {
   @override
   Future<void> clear(String folder) async =>
       blobs.removeWhere((name, _) => name.startsWith('$folder/'));
+  @override
+  Future<int?> size(String folder) async => blobs.entries
+      .where((e) => e.key.startsWith('$folder/'))
+      .fold<int>(0, (n, e) => n + e.value.length);
   @override
   Future<int> fetch(
     String name,

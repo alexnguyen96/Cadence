@@ -1569,11 +1569,11 @@ class MiniPlayer extends StatefulWidget {
   /// How wide the cover in it is.
   static const cover = 40.0;
 
-  static final _bar = GlobalKey(), _cover = GlobalKey(), _title = GlobalKey();
+  static final bar = GlobalKey(), _cover = GlobalKey(), _title = GlobalKey();
 
   /// Where it lies, and what is in it. Null while there is none over the tabs.
   static BarSpot? spot() {
-    final all = [_bar, _cover, _title].map(StepsBack.placeOf).nonNulls.toList();
+    final all = [bar, _cover, _title].map(StepsBack.placeOf).nonNulls.toList();
     return all.length < 3 ? null : BarSpot(all[0], all[1], all[2]);
   }
 
@@ -1689,10 +1689,14 @@ class _MiniPlayerState extends State<MiniPlayer>
                 // The player that grows out of it takes its place.
                 builder: (context, at, child) =>
                     Opacity(opacity: at > 0 && !wide ? 0 : 1, child: child),
-                child: Tap(
-                  label: 'Open the player',
-                  onTap: () => openPlayer(context),
-                  child: _bar(context, now, c),
+                child: Presses(
+                  // The page beneath must not shine through it.
+                  child: Tap(
+                    label: 'Open the player',
+                    fades: false,
+                    onTap: () => openPlayer(context),
+                    child: _bar(context, now, c),
+                  ),
                 ),
               ),
             ),
@@ -1706,7 +1710,7 @@ class _MiniPlayerState extends State<MiniPlayer>
     final wide = widget.wide, p = App.of(context).player;
     final flat = c.eink && !wide, app = context.colors;
     return Container(
-      key: MiniPlayer._bar,
+      key: MiniPlayer.bar,
       height: MiniPlayer.height,
       decoration: BoxDecoration(
         color: MiniPlayer.ground(context, c),
@@ -1774,7 +1778,15 @@ class _MiniRow extends StatelessWidget {
   );
 }
 
-/// The title, and beneath it only what wants to be told.
+/// What stands beneath the title where there is room for one line: the podcast
+/// of an episode, and the chapter of a book.
+String _beneath(Player p, Playing now) => switch (now) {
+  PlayingEpisode() => now.author,
+  PlayingBook() => p.chapter?.title ?? now.author,
+};
+
+/// The title, and beneath it where it is from. What wants to be told takes that
+/// line for as long as it matters.
 class _MiniLines extends StatelessWidget {
   const _MiniLines({
     required this.player,
@@ -1788,7 +1800,7 @@ class _MiniLines extends StatelessWidget {
   final bool rest;
 
   static TextStyle title(BuildContext context, PlayerColors c) =>
-      context.small.copyWith(color: c.ink, fontWeight: FontWeight.w500);
+      context.small.copyWith(color: c.ink, fontWeight: FontWeight.w600);
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -1812,10 +1824,11 @@ class _MiniLines extends StatelessWidget {
               player.hearSkipped,
             )
           : (null, null);
-      final text = news == null
+      final line = news ?? _beneath(player, now);
+      final text = line.isEmpty
           ? null
           : Text(
-              news,
+              line,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: context.note.copyWith(

@@ -1216,10 +1216,17 @@ class _Place extends StatelessWidget {
 
 /// Notes whose addresses open, and whose times play from there.
 class NotesText extends StatefulWidget {
-  const NotesText(this.text, {super.key, required this.onTime, this.color});
+  const NotesText(
+    this.text, {
+    super.key,
+    required this.onTime,
+    this.color,
+    this.weight,
+  });
   final String text;
   final ValueChanged<double> onTime;
   final Color? color;
+  final FontWeight? weight;
   @override
   State<NotesText> createState() => _NotesTextState();
 }
@@ -1277,6 +1284,7 @@ class _NotesTextState extends State<NotesText> {
         fontSize: 16,
         height: 1.45,
         color: widget.color,
+        fontWeight: widget.weight,
       ),
     );
   }

@@ -31,7 +31,7 @@ class Keys {
     ('N', 'Up next and chapters'),
     ('P', 'Open the player'),
     ('/', 'Search'),
-    ('1 to 5', 'Reading Now to Search'),
+    ('1 to 5', 'Home to Search'),
     ('R', 'Look for what is new'),
     ('Esc', 'Go back'),
     ('?', 'This list'),

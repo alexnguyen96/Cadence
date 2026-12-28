@@ -12,30 +12,9 @@ import '../data/settings.dart';
 import '../reader/pictures.dart';
 import 'eink.dart';
 import 'reader.dart';
+import 'reader_fonts.dart';
 import 'theme.dart';
 import 'widgets.dart';
-
-/// Fonts by the name shown and the name asked for.
-Map<String, String> get readerFonts {
-  final apple =
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.iOS ||
-          defaultTargetPlatform == TargetPlatform.macOS);
-  return {
-    'Original': '',
-    if (apple) ...{
-      'Athelas': 'Athelas',
-      'Charter': 'Charter',
-      'Georgia': 'Georgia',
-      'Iowan': 'Iowan Old Style',
-      'Palatino': 'Palatino',
-      'San Francisco': 'CupertinoSystemText',
-      'Times New Roman': 'Times New Roman',
-    },
-    'Source Serif': 'Source Serif',
-    if (!apple) 'Inter': 'Inter',
-  };
-}
 
 /// What can be done with the words that are selected.
 class SelectionMenu extends StatelessWidget {
@@ -221,42 +200,7 @@ class _TextSheetState extends State<TextSheet> {
                         ],
                       ),
                     ),
-                    Group(
-                      title: 'Font',
-                      children: [
-                        for (final MapEntry(key: name, value: family)
-                            in readerFonts.entries)
-                          Tap(
-                            onTap: () => s.font = family,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 11,
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      name,
-                                      style: context.body.copyWith(
-                                        fontFamily: family.isEmpty
-                                            ? 'Source Serif'
-                                            : family,
-                                      ),
-                                    ),
-                                  ),
-                                  if (s.font == family)
-                                    Icon(
-                                      CupertinoIcons.checkmark,
-                                      size: 18,
-                                      color: c.ink,
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+                    _Fonts(s),
                     Group(
                       title: 'Layout',
                       children: [
@@ -366,6 +310,150 @@ class _TextSheetState extends State<TextSheet> {
       ],
     ),
   );
+}
+
+/// Every font as a word or two of itself, side by side.
+class _Fonts extends StatefulWidget {
+  const _Fonts(this.settings);
+  final Settings settings;
+  @override
+  State<_Fonts> createState() => _FontsState();
+}
+
+class _FontsState extends State<_Fonts> {
+  static const _width = 104.0, _gap = 10.0;
+  final _all = ReaderFont.all;
+  late ReaderFont _now = ReaderFont.of(widget.settings.font);
+
+  @override
+  void initState() {
+    super.initState();
+    // Text that waits for its font is drawn anew by itself.
+    for (final f in _all) {
+      unawaited(f.load());
+    }
+  }
+
+  Future<void> _pick(ReaderFont f) async {
+    setState(() => _now = f);
+    // The pages are laid out once, so the letters have to be there.
+    await f.load();
+    if (mounted && _now == f) widget.settings.font = f.family;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 0, 32, 7),
+          child: Row(
+            children: [
+              Text('Font', style: context.note),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  _now.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: context.note,
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 60 + 36 * scale,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final all = 32 + _all.length * (_width + _gap) - _gap;
+              // The one in use is in the middle at first.
+              final at =
+                  16 +
+                  _all.indexWhere((f) => f.family == _now.family) *
+                      (_width + _gap) -
+                  (box.maxWidth - _width) / 2;
+              return Sideways(
+                start: at.clamp(0, math.max(0, all - box.maxWidth)),
+                (controller) => ListView.separated(
+                  controller: controller,
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: _all.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: _gap),
+                  itemBuilder: (context, i) => _tile(context, _all[i]),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+
+  Widget _tile(BuildContext context, ReaderFont f) {
+    final c = context.colors, chosen = f.family == _now.family;
+    final family = f.family.isEmpty ? 'Source Serif' : f.family;
+    return Semantics(
+      selected: chosen,
+      child: Tap(
+        label: f.name,
+        onTap: () => _pick(f),
+        child: ExcludeSemantics(
+          child: Container(
+            width: _width,
+            padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
+            decoration: BoxDecoration(
+              color: c.fill.withValues(alpha: c.dark ? 1 : .75),
+              borderRadius: BorderRadius.circular(10),
+              // Thin or thick, it takes no room from the letters.
+              border: Border.all(
+                color: chosen || c.eink ? c.ink : const Color(0x00000000),
+                width: chosen ? 2 : 1,
+              ),
+            ),
+            child: Column(
+              children: [
+                SizedBox(
+                  height: 42,
+                  child: FittedBox(
+                    child: Text(
+                      'Aa',
+                      style: context.body.copyWith(
+                        fontSize: 27,
+                        height: 1.3,
+                        fontFamily: family,
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      f.name,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.note.copyWith(
+                        fontSize: 12.5,
+                        height: 1.15,
+                        color: chosen ? c.ink : c.dim,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _PaperChoice extends StatelessWidget {

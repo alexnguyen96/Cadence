@@ -23,6 +23,7 @@ import '../reader/scroller.dart';
 import '../reader/session.dart';
 import 'eink.dart';
 import 'keys.dart';
+import 'reader_fonts.dart';
 import 'reader_sheets.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -196,6 +197,7 @@ class ReaderScreenState extends State<ReaderScreen>
         if (!mounted) return;
         final s = ReadingSession(epub)..addListener(_changed);
         await s.loadFonts();
+        await ReaderFont.of(app.settings.font).load();
         if (!mounted) return s.dispose();
         _wanted = (
           widget.mark?.cfi ?? at?.cfi,
@@ -526,14 +528,21 @@ class ReaderScreenState extends State<ReaderScreen>
 
   // Looks
 
-  Paper get paper {
+  Paper get paper => _paperFor(context.colors.dark);
+
+  Paper _paperFor(bool dark) {
     final s = app.settings;
     if (s.paper) return papers[ReaderTheme.white]!;
-    final dark = context.colors.dark;
     return papers[s.pageFollows && dark
         ? (s.page == ReaderTheme.gray ? ReaderTheme.gray : ReaderTheme.black)
         : s.page]!;
   }
+
+  /// The colours of what lies over the page. [context] is one of the app's own.
+  CupertinoThemeData themeFor(BuildContext context) => themeOf(
+    _paperFor(context.colors.dark).dark ? Brightness.dark : Brightness.light,
+    eink: app.settings.paper,
+  );
 
   PageTurn get turn =>
       app.settings.paper && app.settings.turn != PageTurn.scroll
@@ -678,10 +687,7 @@ class ReaderScreenState extends State<ReaderScreen>
     }
     final open = session != null || pictures != null;
     return CupertinoTheme(
-      data: themeOf(
-        p.dark ? Brightness.dark : Brightness.light,
-        eink: app.settings.paper,
-      ),
+      data: themeFor(context),
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: p.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         child: CallbackShortcuts(
@@ -916,6 +922,7 @@ class _Chrome extends StatelessWidget {
                           context,
                           (_) => TextSheet(state),
                           height: state.pictures == null ? .72 : .4,
+                          theme: state.themeFor,
                         ),
                         child: Text(
                           'AA',
@@ -980,7 +987,6 @@ class _ScrubberState extends State<_Scrubber> {
     final note = context.note.copyWith(color: p.faint);
     final count = s.count;
     final shown = _held == null ? s.number : (_held! * (count - 1)).round() + 1;
-    final left = s.session?.pagesLeftInChapter;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1011,14 +1017,6 @@ class _ScrubberState extends State<_Scrubber> {
               '$shown of $count',
               style: note.copyWith(fontWeight: FontWeight.w600, color: p.ink),
             ),
-            trailing: left == null || _held != null
-                ? null
-                : Text(
-                    left <= 0
-                        ? 'Last page of chapter'
-                        : '${plural(left, 'page')} left in chapter',
-                    style: note,
-                  ),
           ),
         ),
       ],

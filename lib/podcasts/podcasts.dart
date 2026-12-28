@@ -562,6 +562,9 @@ class Podcasts extends ChangeNotifier {
     return _unplayed[s.id] ?? 0;
   }
 
+  /// All that is known of a show's episodes, newest first.
+  List<Episode> known(String show) => _pages[show]?.episodes ?? const [];
+
   /// A show's episodes in its own order, without what was put away.
   List<Episode> shown(String show) => _cached('show:$show', () {
     final p = prefs(show);
@@ -1116,7 +1119,8 @@ class Podcasts extends ChangeNotifier {
     syncSoon();
   }
 
-  /// Puts an episode in line: [where] is `now`, `next` or `last`.
+  /// Puts an episode in line: [where] is `now`, `next` or `last`. Next is right
+  /// behind what plays, and the very top while nothing in line does.
   void queue(Episode e, String where) {
     _remember(e);
     if (where == 'now' && _upNext.firstOrNull == e.id) return;
@@ -1124,7 +1128,10 @@ class Podcasts extends ChangeNotifier {
       for (final id in _upNext)
         if (id != e.id) id,
     ];
-    final what = where == 'now' || rest.isEmpty
+    final what =
+        where == 'now' ||
+            rest.isEmpty ||
+            where == 'next' && rest.first != nowPlaying
         ? LineChange.first
         : where == 'next'
         ? LineChange.next

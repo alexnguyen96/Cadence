@@ -233,11 +233,6 @@ class ReadingSession extends ChangeNotifier {
     return n + l.first + 1;
   }
 
-  int get pagesLeftInChapter {
-    final l = leaf;
-    return l == null ? 0 : l.set.pages.length - l.first - _columns;
-  }
-
   Timer? _counting;
 
   /// Counts the chapters nobody looked at yet, one at a time and only while

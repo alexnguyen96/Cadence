@@ -43,7 +43,7 @@ class ReadingNow extends StatelessWidget {
           if (read != null) _Current.book(app, read),
         ];
         return LargePage(
-          title: 'Reading Now',
+          title: 'Home',
           back: false,
           onRefresh: app.refresh,
           trailing: Row(

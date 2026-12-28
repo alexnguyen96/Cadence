@@ -79,7 +79,9 @@ List<MenuItem> bookMenu(BuildContext context, Book b, {bool page = true}) {
     ),
     if (status.open)
       MenuItem(
-        'Remove from Reading Now',
+        b.audio && !b.readable
+            ? 'Remove from Continue Listening'
+            : 'Remove from Continue Reading',
         () => lib.setStatus(b, ReadStatus.onHold),
         icon: CupertinoIcons.pause_circle,
       ),

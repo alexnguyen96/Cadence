@@ -44,6 +44,8 @@ flutter:
     - NOTICE.md
     - LICENSES/GPL-3.0.txt
     - assets/fonts/LICENSE.txt
+    # More fonts for reading, and their licence. Each is loaded once it is chosen.
+    - assets/reading/
   shaders:
     - shaders/page_curl.frag
   fonts:

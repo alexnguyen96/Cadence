@@ -4,18 +4,24 @@ import 'package:cadence/ui/covers.dart';
 import 'dart:async';
 
 import 'package:cadence/core/models.dart';
+import 'package:cadence/data/downloads.dart' show Kept;
 import 'package:cadence/data/sections.dart';
 import 'package:cadence/data/settings.dart';
 import 'package:cadence/ui/book_page.dart';
+import 'package:cadence/ui/book_views.dart';
 import 'package:cadence/ui/episodes.dart' show Handle;
 import 'package:cadence/ui/library_page.dart';
 import 'package:cadence/ui/discover_page.dart';
 import 'package:cadence/ui/podcast_pages.dart';
+import 'package:cadence/ui/reader.dart';
 import 'package:cadence/ui/reading_now.dart';
 import 'package:cadence/ui/search_page.dart';
 import 'package:cadence/ui/settings_page.dart';
 import 'package:cadence/ui/theme.dart';
+import 'package:cadence/ui/widgets.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_test/flutter_test.dart' hide Skip;
 
 import 'screens.dart';
@@ -61,7 +67,8 @@ void main() {
     await t.enterText(find.byType(CupertinoSearchTextField), 'doyle');
     await t.pump(const Duration(seconds: 1));
     await settle(t);
-    expect(find.text('A Study in Scarlet'), findsOneWidget);
+    // Among the books and the audiobooks, and further down on its server.
+    expect(find.text('A Study in Scarlet'), findsNWidgets(2));
     await shoot(t, 'page-search');
     await end(t);
   });
@@ -152,7 +159,7 @@ void main() {
       await t.tap(find.bySemanticsLabel('Back').hitTestable());
       await settle(t);
     }
-    await t.tap(find.text('Reading Now').hitTestable());
+    await t.tap(find.text('Home').hitTestable());
     await settle(t);
     await shoot(t, 'page-now-sections');
 
@@ -248,6 +255,239 @@ void main() {
     unawaited(openSignIn(t.element(find.byType(ReadingNow))));
     await settle(t);
     await shoot(t, 'settings-3-signin');
+    await end(t);
+  });
+
+  testWidgets('every place to search in, and what to search by', (t) async {
+    await start(t);
+    await visit(t, const SearchPage());
+    await shoot(t, 'search-1-shelf');
+    final server = app.library.nameOf(app.library.accounts.first);
+    await t.enterText(find.byType(CupertinoSearchTextField), 'doyle');
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+    await shoot(t, 'search-2-words');
+    for (final title in ['Books', 'Audiobooks', 'Podcasts']) {
+      expect(
+        find.widgetWithText(SectionTitle, title, skipOffstage: false),
+        findsOneWidget,
+      );
+    }
+    await t.drag(find.byType(CustomScrollView).first, const Offset(0, -900));
+    await settle(t);
+    expect(find.widgetWithText(SectionTitle, server), findsOneWidget);
+    await shoot(t, 'search-2-words-end');
+    await t.drag(find.byType(CustomScrollView).first, const Offset(0, 2000));
+    await settle(t);
+
+    // The words come along to the page of one place.
+    await t.tap(find.widgetWithText(SectionTitle, 'Books'));
+    await settle(t, 10);
+    final page = find.byType(ScopePage);
+    Finder pill(String text) => find.descendant(
+      of: find.descendant(of: page, matching: find.byType(Chips<SearchBy>)),
+      matching: find.text(text, skipOffstage: false),
+    );
+    await shoot(t, 'search-3-books');
+    for (final name in ['All', 'Titles', 'Authors', 'Series', 'Genres']) {
+      expect(pill(name), findsOneWidget);
+    }
+    expect(pill('Narrators'), findsNothing);
+    expect(pill('Episodes'), findsNothing);
+    expect(
+      find.descendant(of: page, matching: find.byType(BookRow)),
+      findsNWidgets(2),
+    );
+    await t.tap(pill('Titles'));
+    await settle(t);
+    expect(
+      find.descendant(of: page, matching: find.byType(BookRow)),
+      findsNothing,
+    );
+    expect(find.text('Nothing found'), findsOneWidget);
+    await t.tap(pill('Authors'));
+    await settle(t);
+    await shoot(t, 'search-4-authors');
+    expect(
+      find.descendant(
+        of: find.byType(BundleRow),
+        matching: find.text('Arthur Conan Doyle'),
+      ),
+      findsOneWidget,
+    );
+    Navigator.pop(t.element(page));
+    await settle(t, 10);
+
+    // Those who read aloud are only asked for among the audiobooks.
+    await visit(t, const ScopePage(SearchScope.audiobooks()));
+    expect(pill('Narrators'), findsOneWidget);
+    await shoot(t, 'search-5-audiobooks');
+
+    await visit(t, const ScopePage(SearchScope.podcasts(), words: 'night'));
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+    await shoot(t, 'search-6-podcasts');
+    expect(pill('Titles'), findsNothing);
+    await t.tap(pill('Episodes'));
+    await settle(t);
+    expect(find.byType(ShowRow), findsNothing);
+    await shoot(t, 'search-7-episodes');
+    await visit(t, ScopePage(SearchScope.server(app.library.accounts.first)));
+    await shoot(t, 'search-8-server');
+    expect(find.text(server), findsWidgets);
+    await end(t);
+  });
+
+  testWidgets('authors with any number of books', (t) async {
+    await start(t);
+    final all = app.library.books.toList();
+    final read = [
+      for (final b in all)
+        if (b.readable) b,
+    ];
+    final heard = [
+      for (final b in all)
+        if (b.audio && !b.readable) b,
+    ];
+    List<Book> some(List<Book> of, int n) => [
+      for (var i = 0; i < n; i++) of[i % of.length],
+    ];
+    var opened = 0;
+    Widget strip(List<Book> of, bool flat, List<(String, int)> authors) =>
+        CardStrip(
+          height: AuthorCard.height(flat),
+          count: authors.length,
+          card: (_, i) => AuthorCard(
+            authors[i].$1,
+            some(of, authors[i].$2),
+            flat: flat,
+            onTap: () => opened++,
+          ),
+        );
+    const many = [
+      ('Arthur Conan Doyle', 9),
+      ('Jane Austen', 7),
+      ('Ursula K. Le Guin', 5),
+      ('Fyodor Mikhailovich Dostoyevsky', 4),
+      ('H. G. Wells', 3),
+      ('Mary Wollstonecraft Shelley', 2),
+      ('Plato', 1),
+    ];
+    for (final (name, theme) in [
+      ('light', ThemeMode.light),
+      ('dark', ThemeMode.dark),
+      ('paper', null),
+    ]) {
+      if (theme == null) {
+        app.settings.paper = true;
+      } else {
+        app.settings.theme = theme;
+      }
+      t.view.physicalSize = const Size(2560, 844) * 2;
+      await visit(
+        t,
+        CupertinoPageScaffold(
+          child: Column(
+            children: [
+              const SizedBox(height: 60),
+              strip(read, false, many),
+              const SizedBox(height: 20),
+              strip(heard, true, many),
+            ],
+          ),
+        ),
+      );
+      await settle(t);
+      await shoot(t, 'authors-$name');
+    }
+    await t.tap(find.bySemanticsLabel('Plato, 1 book').first);
+    expect(opened, 1);
+    await end(t);
+  });
+
+  testWidgets('the next in a series shows its page first', (t) async {
+    await start(t);
+    await t.runAsync(
+      () => app.library.setStatus(bookOf('li4'), ReadStatus.read),
+    );
+    await visit(t, const LibraryPage());
+    final card = find.byType(NextCard);
+    await t.scrollUntilVisible(
+      card,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await settle(t);
+    await shoot(t, 'next-1');
+    for (final b in ['li5', 'li4']) {
+      final book = bookOf(b);
+      await t.tap(
+        find
+            .descendant(
+              of: card,
+              matching: find.bySemanticsLabel('${book.title}, ${book.author}'),
+            )
+            .first,
+      );
+      await settle(t, 10);
+      expect(find.byType(ReaderScreen), findsNothing);
+      expect(t.widget<BookPage>(find.byType(BookPage)).book.id, book.id);
+      Navigator.pop(t.element(find.byType(BookPage)));
+      await settle(t, 10);
+    }
+    await end(t);
+  });
+
+  testWidgets('clearing podcasts leaves audiobooks, and the other way', (
+    t,
+  ) async {
+    await start(t);
+    final d = app.downloads;
+    await t.runAsync(() async {
+      await app.files.put('covers/x', Uint8List(5000));
+      for (final key in [
+        for (final e in fresh.take(2)) 'episode:${e.id}',
+        'audio:${bookOf('li1').id}',
+        'text:${bookOf('li4').id}',
+      ]) {
+        await d.add(key, (_, _) async => Kept([key], 40 * 1000 * 1000));
+      }
+    });
+    int of(String kind) => d.keys.where((k) => k.startsWith('$kind:')).length;
+    expect((of('episode'), of('audio'), of('text')), (2, 1, 1));
+    // What plays keeps its file.
+    await t.runAsync(() => app.player.playEpisode(fresh.first));
+    await visit(t);
+    unawaited(openSettings(t.element(find.byType(ReadingNow))));
+    await settle(t);
+    await t.dragUntilVisible(
+      find.text('Downloads and Caches'),
+      find.byType(Scrollable).last,
+      const Offset(0, -200),
+    );
+    await settle(t);
+    await t.tap(find.text('Downloads and Caches'));
+    await settle(t);
+    await shoot(t, 'storage-1');
+    Future<void> clear(String what) async {
+      await t.tap(find.text('Clear $what…'));
+      await settle(t);
+      await shoot(t, 'storage-2-ask');
+      await t.tap(find.text('Clear').last);
+      await settle(t);
+    }
+
+    await clear('Podcasts');
+    expect((of('episode'), of('audio'), of('text')), (1, 1, 1));
+    expect(app.podcasts.isDownloaded(fresh.first.id), isTrue);
+    await t.runAsync(app.player.close);
+    await clear('Podcasts');
+    await clear('Audiobooks');
+    expect((of('episode'), of('audio'), of('text')), (0, 0, 1));
+    await t.tap(find.text('Clear Covers'));
+    await settle(t);
+    expect(await app.files.has('covers/x'), isFalse);
+    await shoot(t, 'storage-3-cleared');
     await end(t);
   });
 }

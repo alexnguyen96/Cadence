@@ -137,6 +137,7 @@ void _licences() {
       ('Cadence, parts by others', 'NOTICE.md'),
       ('Absorb', 'LICENSES/GPL-3.0.txt'),
       ('Source Serif, Inter', 'assets/fonts/LICENSE.txt'),
+      ('Fonts for reading', 'assets/reading/LICENSE.txt'),
     ]) {
       yield LicenseEntryWithLineBreaks([
         name,

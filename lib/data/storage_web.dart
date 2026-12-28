@@ -84,6 +84,13 @@ class BrowserDatabase {
 
   Future<void> delete(String store, String key) async =>
       _done((await _in(store, 'readwrite')).delete(key.toJS));
+
+  /// All whose name starts with [folder] and a slash, which `0` comes after.
+  Future<void> deleteFolder(String store, String folder) async => _done(
+    (await _in(store, 'readwrite')).delete(
+      web.IDBKeyRange.bound('$folder/'.toJS, '${folder}0'.toJS, false, true),
+    ),
+  );
 }
 
 class _WebStorage implements Storage {

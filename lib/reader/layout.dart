@@ -7,6 +7,9 @@ import 'package:flutter/widgets.dart' show SizedBox, WidgetSpan;
 
 import 'blocks.dart';
 
+/// How the interface asks for San Francisco on Apple devices.
+const systemFont = 'CupertinoSystemText';
+
 /// Everything that decides where lines break.
 class PageStyle {
   const PageStyle({
@@ -68,16 +71,20 @@ class PageStyle {
     accent, //
   );
 
-  TextStyle _text(Look l) {
+  /// The system's own font has no name of its own to be found by. It comes when
+  /// nothing else is asked for, so there must not be a serif behind it.
+  List<String>? get _behind =>
+      family == systemFont ? null : const ['Source Serif', 'Georgia', 'serif'];
+
+  /// How the letters of a piece of text look.
+  TextStyle letters(Look l) {
     final own = family.isEmpty ? bookFonts[l.family] : null;
     return TextStyle(
       color: l.link == null ? ink : accent,
       fontFamily: l.mono && own == null
           ? 'Menlo'
           : own ?? (family.isEmpty ? 'Source Serif' : family),
-      fontFamilyFallback: l.mono
-          ? const ['Courier New', 'monospace']
-          : const ['Source Serif', 'Georgia', 'serif'],
+      fontFamilyFallback: l.mono ? const ['Courier New', 'monospace'] : _behind,
       fontSize: size * l.scale,
       height: lineHeight,
       leadingDistribution: TextLeadingDistribution.even,
@@ -242,11 +249,11 @@ class SetBlock {
         else
           TextSpan(
             text: p.text.substring(r.start, r.end),
-            style: s._text(r.look),
+            style: s.letters(r.look),
           ),
     ];
     final plain = p.runs.every((r) => r.look.scale == 1) && p.pictures.isEmpty;
-    final base = s._text(const Look());
+    final base = s.letters(const Look());
     return TextPainter(
         text: TextSpan(style: base, children: spans),
         textDirection: s.rightToLeft ? TextDirection.rtl : TextDirection.ltr,
@@ -286,7 +293,7 @@ class SetBlock {
     final m = (block as Para).marker;
     if (m.isEmpty) return;
     _marker = TextPainter(
-      text: TextSpan(text: m, style: s._text(const Look())),
+      text: TextSpan(text: m, style: s.letters(const Look())),
       textDirection: TextDirection.ltr,
     )..layout();
   }

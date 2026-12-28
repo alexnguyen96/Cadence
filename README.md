@@ -11,30 +11,36 @@ under [AGPL-3.0-only](LICENSE).
 ## What it does
 
 - **Everything your servers have.** Continue, up next in series, want to read,
-  recently added, discover, read again and more, in **Reading Now**, **Books** and
-  **Audiobooks**. **Reading Now** starts with the next episode, audiobook and book
+  recently added, discover, read again and more, in **Home**, **Books** and
+  **Audiobooks**. **Home** starts with the next episode, audiobook and book
   to go on with. Choose what each page shows, and in which order, under
   **Settings, Sections**. Your smart scopes and playlists are there too. **Show
   All** has every book, sorted as you like, with a series as one if you want that.
   Look at all servers together, at one, or at one of its libraries.
+- **Search.** Books, audiobooks, podcasts and each of your servers have a section
+  of their own. Open one to look only at titles, authors, narrators, series,
+  genres, episodes and so on.
 - **Player in one colour.** White, black, the colour of the cover, or whichever
   suits the light or dark appearance. A blurred cover is there too. Change it
   under **Settings, Player Colour**. Text stays easy to read on every cover. Scroll
   up in the player for the chapters. Tap a name to go to the episode, the podcast,
   the book or its author.
 - **Reading.** Pages that curl under your finger, as in Books. Two pages side by
-  side on wide screens, scrolling if you prefer, a choice of fonts, highlights and
-  notes, bookmarks and search. Opens EPUB, PDF and CBZ, also from your device.
+  side on wide screens, scrolling if you prefer, highlights and notes, bookmarks
+  and search. Seven fonts come with the app, OpenDyslexic among them, next to those
+  of your iPhone or Mac. Opens EPUB, PDF and CBZ, also from your device.
 - **Listening.** Chapters, bookmarks, speed, a sleep timer for any time or until
   the end of a chapter, a history of places to get back to, skips from 5 to 60
   seconds, and controls on the lock screen and headphones.
 - **Podcasts.** Any RSS feed, shows from Audiobookshelf, or your Pocket Casts
-  account, with Up Next, transcripts and downloads. Drag Up Next into order,
-  swipe an episode to the top or away, tap it for its details, or hold it to play
-  it. **Choose** over the chapters says which of them play. Ads and
+  account, with Up Next, transcripts and downloads. A transcript with several
+  speakers looks like a chat, with what is said now in bold. Swipe an episode to
+  put it at the top of Up Next. There, drag episodes into order, swipe them to the
+  top or away, tap one for its details, or hold it to play it. **Choose** over the chapters says which of them play. Ads and
   sponsors can be passed over while playing; see [Podcasts](#podcasts).
 - **Offline.** Downloads read and play without a connection, and places are sent
-  when it is back.
+  when it is back. Clear podcasts, audiobooks or covers under **Settings,
+  Downloads and Caches**.
 - **Paper Mode.** Plain black on white without movement, for e-ink screens. Lists
   turn page by page, with the volume buttons too if you like. It is on from the
   start on Android; switch it off under **Settings, Paper Mode**.
@@ -52,7 +58,7 @@ computers, so you need neither a Mac nor any tools.
 
 | Artifact | Contents |
 |---|---|
-| `Cadence-iPhone` | `Cadence-unsigned.ipa`, iOS 15 or later |
+| `Cadence-iPhone` | `Cadence-unsigned.ipa`, iOS 15 or later, and `Cadence.tipa` for TrollStore |
 | `Cadence-Android` | `Cadence.apk`, Android 7 or later |
 | `Cadence-Mac` | `Cadence-Mac.zip`, macOS 12 or later, Apple and Intel chips |
 | `Cadence-web` | The files of the web app; see [Web](#web) for running it |
@@ -76,7 +82,23 @@ iOS refuses them or installs a second, empty Cadence.
 **By hand.** Install the IPA with Sideloadly or AltStore, which sign it with your
 Apple ID.
 
-Either way, trust the certificate under **Settings, General, VPN & Device
+**With TrollStore.** [TrollStore](https://github.com/opa334/TrollStore) installs
+Cadence for good: no certificate, no Apple ID, no Developer Mode and nothing that
+runs out after 7 days. It exists for iOS 14 to 16.6.1 and for 17.0, and Cadence
+needs 15 or later. Open this address in Safari on the phone, once for every
+update:
+
+```
+apple-magnifier://install?url=https://github.com/alexnguyen96/Cadence/releases/latest/download/Cadence.tipa
+```
+
+If nothing but the Magnifier opens, turn on **URL Scheme Enabled** in TrollStore's
+settings, or download `Cadence.tipa` from the
+[release](https://github.com/alexnguyen96/Cadence/releases/latest) and share it to
+TrollStore. A Cadence that was installed another way has to be deleted first, with
+its downloads.
+
+With the other two ways, trust the certificate under **Settings, General, VPN & Device
 Management**, and turn on **Developer Mode** under **Privacy & Security**. With a
 free Apple ID the app stops opening after 7 days until it is installed again.
 Installing over the existing app keeps its data.

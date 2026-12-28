@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -61,6 +62,17 @@ class _DiskFiles implements LocalFiles {
   Future<void> clear(String folder) async {
     final all = (await _file('$folder/x')).parent;
     if (await all.exists()) await all.delete(recursive: true);
+  }
+
+  @override
+  Future<int?> size(String folder) async {
+    final all = (await _file('$folder/x')).parent;
+    var n = 0;
+    await for (final f in all.list(recursive: true)) {
+      // One may go while the others are counted.
+      if (f is File) n += math.max(0, (await f.stat()).size);
+    }
+    return n;
   }
 
   @override

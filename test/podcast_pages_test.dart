@@ -103,16 +103,15 @@ void main() {
     final pods = app.podcasts, list = [...fresh];
     await visit(t, const NewReleases());
     final tile = find.byType(EpisodeTile);
-    // A short way to the right puts it next, further puts it last.
+    // To the right puts it at the top, however far it is pushed.
     await t.drag(tile.at(0), const Offset(100, 0));
     await settle(t);
     expect(pods.upNext.single.id, list[0].id);
-    // It takes a long way, so that nobody ends up there by chance.
     await t.drag(tile.at(1), const Offset(260, 0));
     await settle(t);
     await t.drag(tile.at(3), const Offset(190, 0));
     await settle(t);
-    expect(pods.upNext.map((e) => e.id), [list[0].id, list[3].id, list[1].id]);
+    expect(pods.upNext.map((e) => e.id), [list[3].id, list[1].id, list[0].id]);
     await t.drag(tile.at(2), const Offset(-100, 0));
     await settle(t);
     expect(pods.state(list[2].id).archived, isTrue);

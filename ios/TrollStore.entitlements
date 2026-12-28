@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!--
+  What the app may do when TrollStore installs it. The team is the one TrollStore
+  itself gives to apps that have none. The keychain group is where the sign-ins
+  are; under another name they would be gone after an update.
+-->
+<dict>
+	<key>application-identifier</key>
+	<string>TROLLTROLL.dev.canto.canto</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>TROLLTROLL</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>TROLLTROLL.dev.canto.canto</string>
+	</array>
+</dict>
+</plist>

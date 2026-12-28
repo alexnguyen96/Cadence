@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cadence/core/models.dart';
 import 'package:cadence/data/downloads.dart';
 import 'package:cadence/data/settings.dart';
+import 'package:cadence/podcasts/ads/sponsor.dart' show Cue;
 import 'package:cadence/podcasts/models.dart';
 import 'package:cadence/ui/book_views.dart';
 import 'package:cadence/ui/chapters.dart';
@@ -15,7 +16,17 @@ import 'package:cadence/ui/reading_now.dart';
 import 'package:cadence/ui/widgets.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoPicker;
 import 'package:flutter/material.dart'
-    show Rect, Scrollable, ScrollableState, ThemeMode, ValueKey;
+    show
+        FadeTransition,
+        FontWeight,
+        Navigator,
+        Rect,
+        Scrollable,
+        ScrollableState,
+        Text,
+        TextStyle,
+        ThemeMode,
+        ValueKey;
 import 'package:flutter_test/flutter_test.dart' hide Skip;
 
 import 'screens.dart';
@@ -41,7 +52,15 @@ void main() {
         await settle(t, 10);
         await shoot(t, '$label-4-player-${look.name}');
       }
-      await t.tap(find.text('Chapter 8').first);
+      // The small player says it as well.
+      await t.tap(
+        find
+            .descendant(
+              of: find.byType(PlayerScreen),
+              matching: find.text('Chapter 8'),
+            )
+            .first,
+      );
       await settle(t, 10);
       // They come up from beneath the player.
       expect(find.text('Chapter 9').hitTestable(), findsOneWidget);
@@ -68,6 +87,114 @@ void main() {
       await end(t);
     });
   }
+
+  testWidgets('the small player: two lines, and solid while held', (t) async {
+    await start(t);
+    await visit(t);
+    final mini = find.byType(MiniPlayer);
+    Finder says(String text) =>
+        find.descendant(of: mini, matching: find.text(text));
+    await t.runAsync(() => app.player.playEpisode(fresh.first));
+    await settle(t);
+    final show = app.podcasts.show(fresh.first.show)!.title;
+    expect(says(fresh.first.title), findsOneWidget);
+    expect(says(show), findsOneWidget);
+    expect(
+      t.getTopLeft(says(show)).dy,
+      greaterThan(t.getTopLeft(says(fresh.first.title)).dy),
+    );
+
+    double solid() => t
+        .widgetList<FadeTransition>(
+          find.ancestor(
+            of: says(show),
+            matching: find.descendant(
+              of: mini,
+              matching: find.byType(FadeTransition),
+            ),
+          ),
+        )
+        .fold(1, (n, f) => n * f.opacity.value);
+    final wide = t.getRect(find.byKey(MiniPlayer.bar)).width;
+    final g = await t.startGesture(t.getCenter(says(show)));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    await shoot(t, 'held-mini');
+    expect(solid(), 1);
+    expect(t.getRect(find.byKey(MiniPlayer.bar)).width, closeTo(wide * .97, 1));
+    await g.cancel();
+    await settle(t);
+    expect(t.getRect(find.byKey(MiniPlayer.bar)).width, wide);
+
+    await t.runAsync(() => app.player.playBook(bookOf('li1')));
+    await settle(t);
+    expect(says('Pride and Prejudice'), findsOneWidget);
+    expect(says('Chapter 8'), findsOneWidget);
+    await end(t);
+  });
+
+  testWidgets('who speaks in a transcript, and what is said now', (t) async {
+    await start(t);
+    await visit(t);
+    await t.runAsync(() => app.player.playEpisode(fresh.first));
+    await settle(t);
+    const said = 'Nobody had thought to ask what the lamp saw that evening.';
+    Future<void> open(List<(String, String)> talk) async {
+      app.player.cues = [
+        for (final (i, (who, what)) in talk.indexed)
+          Cue(i * 8, i * 8 + 8, what, speaker: who),
+      ];
+      await t.runAsync(() => app.player.seek(10));
+      unawaited(openContents(t.element(find.byType(ReadingNow)), app.player));
+      await settle(t);
+      await t.tap(find.text('Transcript'));
+      await settle(t);
+    }
+
+    Finder saying(String text) => find.byWidgetPredicate(
+      (w) =>
+          w is Text &&
+          (w.data ?? w.textSpan!.toPlainText())
+              .replaceAll('\n', ' ')
+              .contains(text),
+    );
+    Rect at(String text) => t.getRect(saying(text).first);
+    await open([
+      ('Ada', 'Good evening.'),
+      ('Ben', '$said $said'),
+      ('Ada', 'Was it late?'),
+      ('Ben', said),
+      ('Ben', 'Very late. ${said * 5}'),
+      ('Ada', 'I see.'),
+    ]);
+    await shoot(t, 'talk-1');
+    // Ben says the most, so he is at the right, and nobody goes all across.
+    expect(at('Good evening.').left, lessThan(50));
+    expect(at('Good evening.').width, lessThan(120));
+    expect(at('Very late.').right, greaterThan(340));
+    expect(at('Very late.').width, lessThan(390 * .78));
+    // Bold, and yet each line ends where it did.
+    TextStyle now() => t.widget<Text>(saying(said).first).style!;
+    expect(now().fontWeight, FontWeight.w700);
+    final was = at(said);
+    await t.runAsync(() => app.player.seek(18));
+    await settle(t);
+    expect(now().fontWeight, isNot(FontWeight.w700));
+    expect(at(said).height, was.height);
+    expect(at(said).width, closeTo(was.width, 1));
+    app.settings.paper = true;
+    await settle(t);
+    await shoot(t, 'talk-2-paper');
+    app.settings.paper = false;
+    Navigator.pop(t.element(find.byType(TranscriptView)));
+    await settle(t);
+
+    // One voice alone has the whole width.
+    await open([('Ada', said * 3), ('Ada', said * 4), ('Ada', said * 4)]);
+    await shoot(t, 'talk-3-alone');
+    expect(at(said).width, greaterThan(320));
+    await end(t);
+  });
 
   testWidgets('the player goes where the finger goes', (t) async {
     await start(t);
@@ -289,10 +416,14 @@ void main() {
     await t.tap(find.text('Done'));
     await settle(t);
 
-    unawaited(openContents(t.element(find.byType(PlayerScreen)), app.player));
+    // The chapters lie beneath the player, so they are no tab here.
+    final beneath = find.text('Chapters').evaluate().length;
+    await t.tap(find.bySemanticsLabel('Up next, notes and transcript'));
     await settle(t);
+    expect(find.text('Up Next'), findsOneWidget);
+    expect(find.text('Chapters'), findsNWidgets(beneath));
     expect(find.text('Bookmarks'), findsNothing);
-    for (final tab in ['Chapters', 'Up Next', 'Notes']) {
+    for (final tab in ['Up Next', 'Notes']) {
       await t.tap(find.text(tab).last);
       await settle(t);
       await shoot(t, 'night-5-${tab.toLowerCase().replaceAll(' ', '')}');

@@ -22,15 +22,15 @@ typedef _Tab = ({String title, IconData icon, IconData open, Widget page});
 
 const List<_Tab> _tabs = [
   (
-    title: 'Reading Now',
-    icon: CupertinoIcons.book,
-    open: CupertinoIcons.book_fill,
+    title: 'Home',
+    icon: CupertinoIcons.square_stack,
+    open: CupertinoIcons.square_stack_fill,
     page: ReadingNow(),
   ),
   (
     title: 'Books',
-    icon: CupertinoIcons.square_stack,
-    open: CupertinoIcons.square_stack_fill,
+    icon: CupertinoIcons.book,
+    open: CupertinoIcons.book_fill,
     page: LibraryPage(),
   ),
   (

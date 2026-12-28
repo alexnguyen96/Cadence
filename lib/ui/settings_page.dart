@@ -135,7 +135,7 @@ class _Root extends StatelessWidget {
           footer: 'What these pages show, and in which order.',
           children: [
             for (final (title, page, all) in [
-              ('Reading Now', 'now', Section.forReading),
+              ('Home', 'now', Section.forReading),
               ('Books', 'books', Section.forBooks),
               ('Audiobooks', 'audio', Section.forAudio),
             ])
@@ -193,11 +193,9 @@ class _Root extends StatelessWidget {
           title: 'Storage',
           children: [
             GroupRow(
-              'Downloads',
+              'Downloads and Caches',
               value: bytes(app.downloads.size),
-              onTap: app.downloads.size == 0
-                  ? null
-                  : () => push(context, const _StoragePage()),
+              onTap: () => push(context, const _StoragePage()),
             ),
           ],
         ),
@@ -729,8 +727,77 @@ class _AccountPageState extends State<_AccountPage> {
   }
 }
 
-class _StoragePage extends StatelessWidget {
+class _StoragePage extends StatefulWidget {
   const _StoragePage();
+  @override
+  State<_StoragePage> createState() => _StoragePageState();
+}
+
+class _StoragePageState extends State<_StoragePage> {
+  int? _covers;
+  bool _counted = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_counted) unawaited(_count());
+  }
+
+  Future<void> _count() async {
+    _counted = true;
+    final n = await App.of(context).files.size('covers');
+    if (mounted) setState(() => _covers = n);
+  }
+
+  /// A row that clears all of one kind, but not what plays: its file is open.
+  Widget _clear(
+    BuildContext context,
+    String kind,
+    String title,
+    String unit,
+    String footer,
+  ) {
+    final app = App.of(context), d = app.downloads;
+    final keys = [
+      for (final k in d.keys)
+        // Files opened from the device are the only copy.
+        if (k.startsWith('$kind:') && !k.startsWith('$kind:$_device')) k,
+    ];
+    final size = keys.fold(0, (n, k) => n + d[k]!.size);
+    return GroupRow(
+      'Clear $title…',
+      about: keys.isEmpty
+          ? 'Nothing to clear'
+          : '${plural(keys.length, unit)}, ${bytes(size)}',
+      destructive: keys.isNotEmpty,
+      chevron: false,
+      onTap: keys.isEmpty
+          ? null
+          : () async {
+              final open = '$kind:${app.player.now?.id}';
+              final some = [
+                for (final k in keys)
+                  if (k != open) k,
+              ];
+              if (some.isEmpty) return say(context, 'It is playing right now');
+              if (!await confirm(
+                context,
+                'Clear $title?',
+                '${bytes(some.fold(0, (n, k) => n + (d[k]?.size ?? 0)))} '
+                    'will be free. $footer',
+                'Clear',
+              )) {
+                return;
+              }
+              for (final k in some) {
+                await d.remove(k);
+              }
+              if (context.mounted) say(context, '$title cleared');
+            },
+    );
+  }
+
+  static final _device = '${Account.device.id}:';
 
   @override
   Widget build(BuildContext context) {
@@ -745,8 +812,7 @@ class _StoragePage extends StatelessWidget {
           final title = kind == 'episode'
               ? app.podcasts.episode(id)?.title
               : app.library.book(id)?.title;
-          // Files opened from the device are the only copy.
-          if (id.startsWith('${Account.device.id}:')) continue;
+          if (id.startsWith(_device)) continue;
           rows.add((
             k,
             title ?? 'Something no longer in the library',
@@ -754,13 +820,56 @@ class _StoragePage extends StatelessWidget {
           ));
         }
         rows.sort((a, b) => b.$3.compareTo(a.$3));
-        return SheetPage('Downloads', [
+        return SheetPage('Downloads and Caches', [
           Group(
-            title: bytes(d.size),
-            footer: rows.isEmpty
+            title: 'Clear',
+            footer:
+                'Your places, bookmarks and what was played stay. So does what '
+                'is playing.${app.settings.keepUpNext > 0 ? ' Episodes in Up '
+                          'Next are downloaded again, as set under Archive and '
+                          'Downloads.' : ''}',
+            children: [
+              _clear(
+                context,
+                'episode',
+                'Podcasts',
+                'episode',
+                'Episodes can be downloaded again.',
+              ),
+              _clear(
+                context,
+                'audio',
+                'Audiobooks',
+                'audiobook',
+                'Audiobooks still play from your server, and can be downloaded '
+                    'again.',
+              ),
+              GroupRow(
+                'Clear Covers',
+                about: switch (_covers) {
+                  null => null,
+                  0 => 'Nothing to clear',
+                  final n => bytes(n),
+                },
+                destructive: _covers != 0,
+                chevron: false,
+                onTap: _covers == 0
+                    ? null
+                    : () async {
+                        await app.files.clear('covers');
+                        await _count();
+                        if (context.mounted) say(context, 'Covers cleared');
+                      },
+              ),
+            ],
+          ),
+          Group(
+            title: 'Downloads, ${bytes(d.size)}',
+            footer: rows.isEmpty && d.size > 0
                 ? 'What is left are the files you opened from this device.'
                 : null,
             children: [
+              if (rows.isEmpty) const GroupRow('None'),
               for (final (key, title, size) in rows)
                 GroupRow(
                   title,

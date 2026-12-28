@@ -27,6 +27,7 @@ class Tap extends StatelessWidget {
     this.padding = EdgeInsets.zero,
     this.onLongPress,
     this.minSize = 0,
+    this.fades = true,
   });
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
@@ -36,6 +37,9 @@ class Tap extends StatelessWidget {
   final String? label;
   final EdgeInsets padding;
   final double minSize;
+
+  /// Off for what lies over other things, which would shine through it.
+  final bool fades;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -56,6 +60,7 @@ class Tap extends StatelessWidget {
             : CupertinoButton(
                 padding: padding,
                 minimumSize: Size.square(minSize),
+                pressedOpacity: fades ? .4 : 1,
                 onPressed: onTap,
                 onLongPress: onLongPress,
                 child: child,
@@ -70,6 +75,40 @@ class Tap extends StatelessWidget {
     child: Padding(
       padding: padding,
       child: Align(widthFactor: 1, heightFactor: 1, child: child),
+    ),
+  );
+}
+
+/// Gives way a little while a finger rests on it, and stays as solid as it is.
+/// Once the finger goes somewhere, it is no longer pressed.
+class Presses extends StatefulWidget {
+  const Presses({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<Presses> createState() => _PressesState();
+}
+
+class _PressesState extends State<Presses> {
+  Offset? _at;
+
+  void _set(Offset? at) {
+    if ((at == null) != (_at == null)) setState(() => _at = at);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (e) => _set(e.position),
+    onPointerMove: (e) {
+      if (_at case final at? when (e.position - at).distance > 8) _set(null);
+    },
+    onPointerUp: (_) => _set(null),
+    onPointerCancel: (_) => _set(null),
+    child: AnimatedScale(
+      scale: _at == null || context.isEink ? 1 : .97,
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOut,
+      child: widget.child,
     ),
   );
 }
@@ -125,17 +164,20 @@ class _HoversState extends State<Hovers> {
 /// A row that scrolls sideways. Few mice can do that, so arrows show while one
 /// is above it.
 class Sideways extends StatefulWidget {
-  const Sideways(this.list, {super.key});
+  const Sideways(this.list, {super.key, this.start = 0});
 
   /// Makes the list, which has to use the controller.
   final Widget Function(ScrollController? controller) list;
+
+  /// How far along it is at first.
+  final double start;
 
   @override
   State<Sideways> createState() => _SidewaysState();
 }
 
 class _SidewaysState extends State<Sideways> {
-  final _scroll = ScrollController();
+  late final _scroll = ScrollController(initialScrollOffset: widget.start);
   bool _over = false;
 
   @override
@@ -160,7 +202,9 @@ class _SidewaysState extends State<Sideways> {
 
   @override
   Widget build(BuildContext context) {
-    if (!onDesk || context.isEink) return widget.list(null);
+    if (!onDesk || context.isEink) {
+      return widget.list(widget.start > 0 ? _scroll : null);
+    }
     final c = context.colors;
     Widget arrow(int way) => Positioned(
       left: way < 0 ? 8 : null,
@@ -713,11 +757,18 @@ class StepsBack extends StatelessWidget {
   /// Where something of the app lies while it has not stepped back.
   static Rect? placeOf(GlobalKey key) {
     final page = _page.currentContext?.findRenderObject();
-    return switch (key.currentContext?.findRenderObject()) {
-      final RenderBox box when page != null && box.attached && box.hasSize =>
-        box.localToGlobal(Offset.zero, ancestor: page) & box.size,
-      _ => null,
-    };
+    final box = key.currentContext?.findRenderObject();
+    if (page == null || box is! RenderBox || !box.attached || !box.hasSize) {
+      return null;
+    }
+    // It may have just been moved to where nothing around it has a size yet.
+    for (var o = box.parent; o != null && o != page; o = o.parent) {
+      if (o is RenderBox && !o.hasSize) return null;
+    }
+    return MatrixUtils.transformRect(
+      box.getTransformTo(page),
+      Offset.zero & box.size,
+    );
   }
 
   @override
@@ -864,7 +915,8 @@ Widget _surface(
 
 /// A sheet that slides up, or stands in the middle of a large window.
 ///
-/// [large] is how much of such a window it may take.
+/// [large] is how much of such a window it may take. [theme] is asked again
+/// after every change to the settings, for a sheet that changes its own page.
 Future<T?> showSheet<T>(
   BuildContext context,
   WidgetBuilder builder, {
@@ -872,6 +924,7 @@ Future<T?> showSheet<T>(
   Color? color,
   Size large = const Size(560, 760),
   CardStart? card,
+  CupertinoThemeData Function(BuildContext)? theme,
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
   // From a page with colours of its own a sheet takes them along. All others
@@ -879,20 +932,16 @@ Future<T?> showSheet<T>(
   final own =
       context.findAncestorWidgetOfExactType<CupertinoTheme>() !=
       navigator.context.findAncestorWidgetOfExactType<CupertinoTheme>();
-  final theme = own ? CupertinoTheme.of(context) : null;
+  final now = own ? CupertinoTheme.of(context) : null;
   return navigator.push<T>(
     _SheetRoute<T>(
-      (context) => theme == null
-          ? Builder(builder: builder)
-          : CupertinoTheme(
-              data: theme,
-              child: Builder(builder: builder),
-            ),
+      (context) => Builder(builder: builder),
       height,
       large,
       color,
       App.of(context).settings.paper,
       card,
+      theme ?? (now == null ? null : (_) => now),
     ),
   );
 }
@@ -905,6 +954,7 @@ class _SheetRoute<T> extends PopupRoute<T> {
     this.color,
     this.still,
     this.card,
+    this.theme,
   );
   final WidgetBuilder builder;
   final double height;
@@ -912,6 +962,10 @@ class _SheetRoute<T> extends PopupRoute<T> {
   final Color? color;
   final bool still;
   final CardStart? card;
+
+  /// For the sheet itself too, or its letters would be of one kind and what is
+  /// behind them of another.
+  final CupertinoThemeData Function(BuildContext)? theme;
   AnimationController get motion => controller!;
 
   /// Of the finger that lets go, in ways per second.
@@ -968,7 +1022,17 @@ class _SheetRoute<T> extends PopupRoute<T> {
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondary,
-  ) => _Sheet(this, builder(context));
+  ) {
+    final sheet = _Sheet(this, builder(context)), theme = this.theme;
+    return theme == null
+        ? sheet
+        : ListenableBuilder(
+            listenable: App.of(context).settings,
+            builder: (context, child) =>
+                CupertinoTheme(data: theme(context), child: child!),
+            child: sheet,
+          );
+  }
 
   @override
   Widget buildTransitions(

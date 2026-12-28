@@ -85,10 +85,29 @@ jobs:
           zip -qry Cadence-unsigned.ipa Payload
           unzip -l Cadence-unsigned.ipa | grep -q 'Payload/Runner.app/Runner$'
           ls -lh Cadence-unsigned.ipa
+      - name: Package for TrollStore
+        # Without rights of its own, TrollStore gives the app those of a program
+        # that is being debugged, which only start in Developer Mode. See
+        # ios/TrollStore.entitlements.
+        run: |
+          cd build/ipa
+          app=Payload/Runner.app
+          find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -print0 |
+            xargs -0 -n 1 codesign --force --sign - --timestamp=none
+          codesign --force --sign - --timestamp=none \
+            --entitlements ../../ios/TrollStore.entitlements "$app"
+          codesign --verify --deep "$app"
+          codesign --display --entitlements - --xml "$app" > rights.plist
+          test "$(plutil -extract application-identifier raw rights.plist)" = \
+            "TROLLTROLL.$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")"
+          zip -qry Cadence.tipa Payload
+          ls -lh Cadence.tipa
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: Cadence-iPhone
-          path: build/ipa/Cadence-unsigned.ipa
+          path: |
+            build/ipa/Cadence-unsigned.ipa
+            build/ipa/Cadence.tipa
           if-no-files-found: error
 
   android:
@@ -290,6 +309,7 @@ jobs:
           fi
           mkdir release
           mv built/Cadence-iPhone/Cadence-unsigned.ipa release/Cadence.ipa
+          mv built/Cadence-iPhone/Cadence.tipa release/
           mv built/Cadence-Android/Cadence.apk built/Cadence-Mac/Cadence-Mac.zip release/ || true
           if [ -d built/Cadence-web ]; then (cd built/Cadence-web && zip -qr ../../release/Cadence-web.zip .); fi
           last=$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[].tagName')

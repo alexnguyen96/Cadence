@@ -141,9 +141,7 @@ class PlayerBar extends StatelessWidget {
                         ? Text(
                             p.problem ??
                                 (p.loading ? _doing(context, p) : null) ??
-                                (p.chapter != null
-                                    ? p.chapter!.title
-                                    : now.author),
+                                _beneath(p, now),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: context.note.copyWith(color: c.dim),

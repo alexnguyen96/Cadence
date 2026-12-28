@@ -361,7 +361,9 @@ void main() {
     final private = await pods.fromFeed('https://feeds.example/private');
     await pods.follow(private);
     final p1 = pods.pageNow(private.id)!.episodes.single;
+    // Right behind what plays.
     pods
+      ..nowPlaying = uuid(11)
       ..queue(p1, 'next')
       ..queue(pods.episode(uuid(22))!, 'last');
     await pods.sync();

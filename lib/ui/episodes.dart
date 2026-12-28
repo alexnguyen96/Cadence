@@ -596,11 +596,7 @@ class EpisodeTile extends StatelessWidget {
           : [
               SwipeAction(CupertinoIcons.text_insert, 'Play next', () {
                 pods.queue(e, 'next');
-                say(context, 'Plays next');
-              }),
-              SwipeAction(CupertinoIcons.text_append, 'Play last', () {
-                pods.queue(e, 'last');
-                say(context, 'Added to Up Next');
+                say(context, 'At the top of Up Next');
               }),
             ],
       left: [
@@ -794,9 +790,9 @@ class _Beside extends StatelessWidget {
                 'Remove from Up Next',
                 () => pods.unqueue(e),
               )
-            : tap(CupertinoIcons.text_append, 'Add to Up Next', () {
-                pods.queue(e, 'last');
-                say(context, 'Added to Up Next');
+            : tap(CupertinoIcons.text_insert, 'Add to Up Next', () {
+                pods.queue(e, 'next');
+                say(context, 'At the top of Up Next');
               }),
         tap(
           s.archived ? CupertinoIcons.tray_arrow_up : CupertinoIcons.archivebox,

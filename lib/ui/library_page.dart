@@ -453,14 +453,30 @@ class SectionRow extends StatelessWidget {
       final bundles = all.row(section, lens);
       if (bundles.isEmpty) return const SizedBox();
       more = NamesPage(by, lens: lens);
-      row = StackStrip([
-        for (final b in bundles)
-          (
-            name: b.name,
-            books: b.books,
-            open: () => push(context, ShelfPage.of1(by, b.name, lens: lens)),
-          ),
-      ]);
+      final flat = AuthorCard.isFlat(bundles.expand((b) => b.books));
+      row = by == Facet.authors
+          ? CardStrip(
+              height: AuthorCard.height(flat),
+              count: bundles.length,
+              card: (context, i) => AuthorCard(
+                bundles[i].name,
+                bundles[i].books,
+                flat: flat,
+                onTap: () => push(
+                  context,
+                  ShelfPage.of1(by, bundles[i].name, lens: lens),
+                ),
+              ),
+            )
+          : StackStrip([
+              for (final b in bundles)
+                (
+                  name: b.name,
+                  books: b.books,
+                  open: () =>
+                      push(context, ShelfPage.of1(by, b.name, lens: lens)),
+                ),
+            ]);
     } else if (section == Section.quotes) {
       final quotes = all.quotes(lens);
       if (quotes.isEmpty) return const SizedBox();

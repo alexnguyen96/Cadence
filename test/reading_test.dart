@@ -1,9 +1,32 @@
+import 'dart:async';
+
 import 'package:cadence/data/settings.dart';
 import 'package:cadence/ui/reader.dart';
+import 'package:cadence/reader/blocks.dart';
+import 'package:cadence/reader/layout.dart';
+import 'package:cadence/ui/reader_fonts.dart';
 import 'package:cadence/ui/reader_sheets.dart';
+import 'package:cadence/ui/theme.dart';
+import 'package:cadence/ui/widgets.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Color, ThemeMode;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart' hide Skip;
 
 import 'screens.dart';
+
+/// The fonts are read when the sheet first opens, and kept. A test that ends
+/// before they are there would leave the next one waiting for them.
+Future<void> openText(WidgetTester t) async {
+  await t.tap(find.text('AA'));
+  var there = false;
+  final fonts = Future.wait([for (final f in ReaderFont.all) f.load()]);
+  unawaited(fonts.then((_) => there = true));
+  for (var i = 0; i < 200 && !there; i++) {
+    await settle(t, 1);
+  }
+  expect(there, isTrue);
+}
 
 void main() {
   quietSystem();
@@ -41,7 +64,7 @@ void main() {
       await settle(t);
       await shoot(t, 'read-$label-3-bars');
 
-      await t.tap(find.text('AA'));
+      await openText(t);
       await settle(t);
       await shoot(t, 'read-$label-4-text');
       expect(find.byType(TextSheet), findsOneWidget);
@@ -82,4 +105,113 @@ void main() {
       expect(app.library.place(book.id)?.cfi, startsWith('epubcfi('));
     });
   }
+
+  testWidgets('white pages at night, and what lies over them', (t) async {
+    await start(t);
+    app.settings
+      ..theme = ThemeMode.dark
+      ..pageFollows = false
+      ..page = ReaderTheme.white;
+    final book = bookOf('li4');
+    await t.runAsync(() => app.library.textFile(book));
+    await visit(t, ReaderScreen(book));
+    await settle(t, 20);
+    await t.tapAt(const Offset(235, 785));
+    await settle(t);
+    // How far it is, but not how much is left of the chapter.
+    expect(find.textContaining(' of '), findsWidgets);
+    expect(find.textContaining('left in chapter'), findsNothing);
+    await openText(t);
+    await settle(t);
+    Color? behind() {
+      final box = t.widget<Container>(
+        find
+            .ancestor(
+              of: find.byType(TextSheet),
+              matching: find.byWidgetPredicate(
+                (w) => w is Container && w.clipBehavior == Clip.antiAlias,
+              ),
+            )
+            .first,
+      );
+      return (box.decoration! as BoxDecoration).color;
+    }
+
+    Color? ink() => t.widget<Text>(find.text('Justify text')).style!.color;
+    await shoot(t, 'night-white-1');
+    expect(contrast(ink()!, behind()!), greaterThan(12));
+    expect(behind(), Palette.light.card);
+    // The sheet goes dark along with the page beneath it.
+    app.settings.pageFollows = true;
+    await settle(t);
+    await shoot(t, 'night-white-2-follows');
+    expect(behind(), Palette.night.card);
+    expect(contrast(ink()!, behind()!), greaterThan(12));
+    await end(t);
+  });
+
+  testWidgets('a font is there before the pages are set in it', (t) async {
+    await start(t);
+    final book = bookOf('li4');
+    await t.runAsync(() => app.library.textFile(book));
+    await visit(t, ReaderScreen(book));
+    await settle(t, 20);
+    await t.tapAt(const Offset(235, 785));
+    await settle(t);
+    await openText(t);
+    await settle(t, 12);
+    await t.tap(find.bySemanticsLabel('Bitter'));
+    await settle(t, 12);
+    expect(app.settings.font, 'Bitter');
+    await shoot(t, 'font-1-bitter');
+    final list = find.descendant(
+      of: find.ancestor(
+        of: find.bySemanticsLabel('Bitter'),
+        matching: find.byType(Sideways),
+      ),
+      matching: find.byType(ListView),
+    );
+    await t.drag(list, const Offset(-420, 0));
+    await settle(t);
+    await shoot(t, 'font-2-more');
+    await t.tap(find.text('Done'));
+    await settle(t);
+    await shoot(t, 'font-3-page');
+    // The next time, the one in use is in sight.
+    app.settings.font = 'OpenDyslexic';
+    await openText(t);
+    await settle(t, 12);
+    expect(find.bySemanticsLabel('OpenDyslexic').hitTestable(), findsOneWidget);
+    await end(t);
+  });
+
+  test('San Francisco has no serif behind it', () {
+    PageStyle style(String family) => PageStyle(
+      width: 300,
+      height: 500,
+      family: family,
+      size: 18,
+      lineHeight: 1.4,
+      justify: false,
+      bold: false,
+      ink: const Color(0xff000000),
+      faint: const Color(0xff888888),
+      accent: const Color(0xff0000ff),
+      bookFonts: const {},
+    );
+    expect(style(systemFont).letters(const Look()).fontFamilyFallback, null);
+    expect(
+      style('Georgia').letters(const Look()).fontFamilyFallback,
+      contains('Source Serif'),
+    );
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      debugDefaultTargetPlatformOverride = platform;
+      final names = [for (final f in ReaderFont.all) f.name];
+      debugDefaultTargetPlatformOverride = null;
+      expect(names.toSet(), hasLength(names.length));
+      expect(names.contains('San Francisco'), platform == TargetPlatform.iOS);
+      expect(names, containsAll(['Literata', 'OpenDyslexic', 'Source Serif']));
+      expect(ReaderFont.of('Gone').name, 'Source Serif');
+    }
+  });
 }

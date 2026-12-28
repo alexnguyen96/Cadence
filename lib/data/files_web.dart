@@ -35,9 +35,18 @@ class _BrowserFiles implements LocalFiles {
     return _db.delete(BrowserDatabase.files, name);
   }
 
-  /// Nothing is ever put together in pieces here.
   @override
-  Future<void> clear(String folder) async {}
+  Future<void> clear(String folder) async {
+    _urls.removeWhere((name, url) {
+      final gone = name.startsWith('$folder/');
+      if (gone) web.URL.revokeObjectURL(url);
+      return gone;
+    });
+    await _db.deleteFolder(BrowserDatabase.files, folder);
+  }
+
+  @override
+  Future<int?> size(String folder) async => null;
 
   @override
   Future<int> fetch(

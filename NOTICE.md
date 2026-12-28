@@ -57,6 +57,10 @@ of its files, but the names and numbers of the messages come from there.
 
 ## Fonts
 
+Atkinson Hyperlegible Next, Bitter, EB Garamond, Libre Baskerville, Literata, Lora
+and OpenDyslexic, by the authors named in `assets/reading/LICENSE.txt`, are in
+`assets/reading` under the SIL Open Font License 1.1.
+
 Source Serif 4 by Adobe and Inter by the Inter Project Authors are in
 `assets/fonts`, under the SIL Open Font License 1.1 (see
 `assets/fonts/LICENSE.txt`).

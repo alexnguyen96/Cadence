@@ -253,6 +253,28 @@ void main() {
   });
 
   group('playing', () {
+    test(
+      'puts what comes next at the top, or right behind what plays',
+      () async {
+        final (app, _, _) = await _following({
+          'One': [1, 2, 3, 4],
+        });
+        final pods = app.podcasts;
+        final all = pods.known(pods.shows.single.id);
+        List<String> line() => [for (final e in pods.upNext) e.id];
+        pods
+          ..queue(all[0], 'last')
+          ..queue(all[1], 'next');
+        expect(line(), [all[1].id, all[0].id], reason: 'nothing plays');
+        await app.player.playEpisode(all[1]);
+        pods.queue(all[2], 'next');
+        expect(line(), [all[1].id, all[2].id, all[0].id]);
+        pods.queueAll([all[3], all[0]], 'next');
+        expect(line(), [all[1].id, all[3].id, all[0].id, all[2].id]);
+        await app.player.close();
+      },
+    );
+
     test('goes on with Up Next, then with the list it came from', () async {
       final (app, _, engine) = await _following({
         'One': [1, 2, 3],

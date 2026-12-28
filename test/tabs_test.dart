@@ -15,7 +15,7 @@ void main() {
     testWidgets('the tabs, $label', (t) async {
       await start(t, size: size);
       await visit(t);
-      expect(find.text('Reading Now'), findsWidgets);
+      expect(find.text('Home'), findsWidgets);
       await shoot(t, '$label-1-now');
       final wide = size == mac;
       for (final tab in ['Books', 'Audiobooks', 'Podcasts', 'Search']) {
@@ -26,7 +26,7 @@ void main() {
       }
       if (wide) return end(t);
       // The open tab once more leads back up.
-      final tab = find.text('Reading Now');
+      final tab = find.text('Home');
       await t.tap(tab.last);
       await settle(t);
       final list = find.byType(CustomScrollView).hitTestable().first;

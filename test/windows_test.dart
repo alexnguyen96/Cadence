@@ -114,9 +114,7 @@ void main() {
     await shoot(t, 'paper-1-now');
     final list = find.byType(ListPages);
     double at() => Scrollable.of(
-      t.element(
-        find.descendant(of: list, matching: find.text('Reading Now')).last,
-      ),
+      t.element(find.descendant(of: list, matching: find.text('Home')).last),
     ).position.pixels;
 
     // A swipe turns to the next page at once, and moves nothing on its way.

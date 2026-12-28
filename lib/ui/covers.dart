@@ -6,6 +6,7 @@ import 'package:flutter/cupertino.dart';
 import '../app.dart';
 import '../core/models.dart';
 import '../core/text.dart';
+import '../data/settings.dart';
 import '../servers/server.dart';
 import 'book_page.dart';
 import 'book_views.dart';
@@ -593,6 +594,21 @@ class TopCard extends StatelessWidget {
 
   static const width = 272.0, tall = 188.0, flat = 148.0;
 
+  static BoxDecoration frame(Palette c) => BoxDecoration(
+    color: c.card,
+    border: c.edge ?? Border.all(color: c.hair, width: .5),
+    borderRadius: BorderRadius.circular(14),
+    boxShadow: c.eink
+        ? null
+        : const [
+            BoxShadow(
+              color: Color(0x1c000000),
+              blurRadius: 12,
+              offset: Offset(0, 4),
+            ),
+          ],
+  );
+
   /// With so much room for what it shows.
   static double height(BuildContext context, double art) =>
       art + 32 + MediaQuery.textScalerOf(context).scale(14) / 14 * 64;
@@ -602,20 +618,7 @@ class TopCard extends StatelessWidget {
     final c = context.colors;
     return Container(
       width: width,
-      decoration: BoxDecoration(
-        color: c.card,
-        border: c.edge ?? Border.all(color: c.hair, width: .5),
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: c.eink
-            ? null
-            : const [
-                BoxShadow(
-                  color: Color(0x1c000000),
-                  blurRadius: 12,
-                  offset: Offset(0, 4),
-                ),
-              ],
-      ),
+      decoration: frame(c),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -684,16 +687,24 @@ class NextCard extends StatelessWidget {
     final lib = App.of(context).library;
     final at = series.indexWhere((b) => b.id == book.id);
     final others = [...series.skip(at + 1), ...series.take(math.max(0, at))];
-    Widget cover(Book b, double height, {bool marked = false}) => SizedBox(
-      height: height,
-      child: CoverView(
-        lib.cover(b),
-        title: b.title,
-        author: b.author,
-        square: b.audio && !b.readable,
-        radius: marked ? 4 : 3,
-        snug: true,
-        over: marked ? CoverMarks(b) : null,
+    // Each leads to its own page, where one can see what it is first.
+    Widget cover(Book b, double height, {bool marked = false}) => Builder(
+      builder: (context) => Tap(
+        label: '${b.title}, ${b.author}',
+        onTap: () => push(context, BookPage(b)),
+        onLongPress: () => showMenuAt(context, bookMenu(context, b)),
+        child: SizedBox(
+          height: height,
+          child: CoverView(
+            lib.cover(b),
+            title: b.title,
+            author: b.author,
+            square: b.audio && !b.readable,
+            radius: marked ? 4 : 3,
+            snug: true,
+            over: marked ? CoverMarks(b) : null,
+          ),
+        ),
       ),
     );
     final small = (art - 10) / 2;
@@ -704,39 +715,226 @@ class NextCard extends StatelessWidget {
       onTitle: () => push(context, BookPage(book)),
       onAbout: () =>
           push(context, ShelfPage.of1(Facet.series, book.series, lens: lens)),
-      child: Builder(
-        builder: (context) => Tap(
-          label: '${book.title}, ${book.author}',
-          onTap: () => openBook(context, book),
-          onLongPress: () => showMenuAt(context, bookMenu(context, book)),
-          // As many as there is room for. The last one is cut off by the edge.
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 16, 0, 14),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                cover(book, art, marked: true),
-                for (var i = 0; i < math.min(others.length, 6); i += 2)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 12),
-                    child: Column(
-                      children: [
-                        cover(others[i], small),
-                        if (i + 1 < others.length) ...[
-                          const SizedBox(height: 10),
-                          cover(others[i + 1], small),
-                        ],
-                      ],
-                    ),
+      // As many as there is room for. The last one is cut off by the edge.
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 0, 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            cover(book, art, marked: true),
+            for (var i = 0; i < math.min(others.length, 6); i += 2)
+              Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Column(
+                  children: [
+                    cover(others[i], small),
+                    if (i + 1 < others.length) ...[
+                      const SizedBox(height: 10),
+                      cover(others[i + 1], small),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// An author as the mixes stand in Music: the name on a tile in the colour of
+/// a cover, and the books around it, some large and some small.
+class AuthorCard extends StatelessWidget {
+  const AuthorCard(
+    this.name,
+    this.books, {
+    super.key,
+    required this.onTap,
+    required this.flat,
+  });
+  final String name;
+  final List<Book> books;
+  final VoidCallback onTap;
+
+  /// Every cover in the row is square, so the tiles are too.
+  final bool flat;
+
+  static const _gap = 5.0, _edge = 14.0;
+  static Size _cell(bool flat) =>
+      flat ? const Size(56, 56) : const Size(48, 72);
+
+  /// Three tiles and what is around them.
+  static double height(bool flat) =>
+      _cell(flat).height * 3 + _gap * 2 + _edge * 2;
+
+  /// Whether [books] are all square.
+  static bool isFlat(Iterable<Book> books) =>
+      books.every((b) => b.audio && !b.readable);
+
+  /// Which tiles the covers take, as column, row and how many across and down.
+  /// The first is for the name. After the covers may be one more tile, for how
+  /// many are left.
+  static (int, List<(int, int, int, int)>) _plan(int n) => switch (n) {
+    1 => (5, const [(0, 0, 2, 3), (2, 0, 3, 3)]),
+    2 ||
+    3 => (5, const [(0, 0, 2, 2), (2, 0, 3, 3), (0, 2, 1, 1), (1, 2, 1, 1)]),
+    < 7 => (
+      4,
+      const [
+        (0, 0, 2, 2), (2, 0, 2, 2), //
+        (0, 2, 1, 1), (1, 2, 1, 1), (2, 2, 1, 1), (3, 2, 1, 1),
+      ],
+    ),
+    _ => (
+      5,
+      const [
+        (0, 0, 2, 2), (3, 0, 2, 2), (2, 0, 1, 1), (2, 1, 1, 1), //
+        (0, 2, 1, 1), (1, 2, 1, 1), (2, 2, 1, 1), (3, 2, 1, 1), (4, 2, 1, 1),
+      ],
+    ),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors, lib = App.of(context).library;
+    final cell = _cell(flat);
+    final (across, places) = _plan(books.length);
+    double wide(int n) => n * cell.width + (n - 1) * _gap;
+    double high(int n) => n * cell.height + (n - 1) * _gap;
+    Widget at((int, int, int, int) p, Widget child) => Positioned(
+      left: p.$1 * (cell.width + _gap),
+      top: p.$2 * (cell.height + _gap),
+      width: wide(p.$3),
+      height: high(p.$4),
+      child: child,
+    );
+    final room = places.length - 1;
+    // The last tile says how many there is no room for.
+    final shown = books.length > room ? room - 1 : books.length;
+    final frame = TopCard.frame(c);
+    return Tap(
+      label: '$name, ${plural(books.length, 'book')}',
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: Container(
+          width: wide(across) + _edge * 2,
+          height: height(flat),
+          // The line around it takes some of the edge, not of the tiles.
+          padding: const EdgeInsets.all(_edge).subtract(frame.padding),
+          decoration: frame,
+          child: Stack(
+            children: [
+              at(places.first, _name(context)),
+              for (var i = 0; i < shown; i++)
+                at(
+                  places[i + 1],
+                  CoverView(
+                    lib.cover(books[i]),
+                    title: books[i].title,
+                    author: books[i].author,
+                    square: flat,
+                    fit: BoxFit.cover,
+                    shadow: false,
+                    radius: 4,
+                    line: c.hair,
                   ),
-              ],
-            ),
+                ),
+              if (shown < room)
+                at(
+                  places[shown + 1],
+                  Container(
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: c.fill,
+                      border: c.edge,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: shown == books.length
+                        ? Icon(
+                            CupertinoIcons.chevron_right,
+                            size: 18,
+                            color: c.dim,
+                          )
+                        : Text(
+                            '+${books.length - shown}',
+                            style: context.strong.copyWith(fontSize: 16),
+                          ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _name(BuildContext context) => PlayerPaint(
+    cover: App.of(context).library.cover(books.first),
+    look: context.isEink ? PlayerLook.white : PlayerLook.cover,
+    builder: (context, c) => Container(
+      padding: const EdgeInsets.fromLTRB(10, 9, 8, 8),
+      decoration: BoxDecoration(
+        color: c.ground,
+        border: c.eink ? Border.all(color: c.ink) : null,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(height: .5, color: c.ink.withValues(alpha: .55)),
+          const SizedBox(height: 7),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) => Text(
+                name,
+                overflow: TextOverflow.fade,
+                style: context.section.copyWith(
+                  color: c.ink,
+                  height: 1.12,
+                  fontSize: _size(context, box),
+                ),
+              ),
+            ),
+          ),
+          Text(
+            plural(books.length, 'book'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.note.copyWith(fontSize: 11.5, color: c.dim),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// The largest size at which all of the name fits and no word is broken.
+  double _size(BuildContext context, BoxConstraints box) {
+    final style = context.section.copyWith(height: 1.12);
+    final painter = TextPainter(
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    Size laid(String text, double size, double room) {
+      painter
+        ..text = TextSpan(
+          text: text,
+          style: style.copyWith(fontSize: size),
+        )
+        ..layout(maxWidth: room);
+      return painter.size;
+    }
+
+    final words = name.replaceAll(RegExp(r'\s+'), '\n');
+    var size = 21.0;
+    while (size > 9 &&
+        (laid(words, size, double.infinity).width > box.maxWidth ||
+            laid(name, size, box.maxWidth).height > box.maxHeight)) {
+      size -= .5;
+    }
+    painter.dispose();
+    return size;
   }
 }
 
