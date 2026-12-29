@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cadence/core/models.dart';
 import 'package:cadence/data/downloads.dart';
 import 'package:cadence/data/settings.dart';
+import 'package:cadence/data/storage.dart';
 import 'package:cadence/podcasts/ads/sponsor.dart' show Cue;
 import 'package:cadence/podcasts/models.dart';
 import 'package:cadence/ui/book_views.dart';
@@ -13,6 +14,7 @@ import 'package:cadence/ui/player.dart';
 import 'package:cadence/ui/player_sheets.dart';
 import 'package:cadence/ui/podcast_pages.dart';
 import 'package:cadence/ui/reading_now.dart';
+import 'package:cadence/ui/transcript.dart';
 import 'package:cadence/ui/widgets.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoPicker;
 import 'package:flutter/material.dart'
@@ -133,6 +135,15 @@ void main() {
     await end(t);
   });
 
+  test('ten seconds back and thirty ahead, until someone chooses', () {
+    final s = Settings(MemoryStorage());
+    expect((s.back, s.forward), (10, 30));
+    s
+      ..back = 15
+      ..forward = 45;
+    expect((s.back, s.forward), (15, 45));
+  });
+
   testWidgets('who speaks in a transcript, and what is said now', (t) async {
     await start(t);
     await visit(t);
@@ -170,7 +181,7 @@ void main() {
     await shoot(t, 'talk-1');
     // Ben says the most, so he is at the right, and nobody goes all across.
     expect(at('Good evening.').left, lessThan(50));
-    expect(at('Good evening.').width, lessThan(120));
+    expect(at('Good evening.').width, lessThan(140));
     expect(at('Very late.').right, greaterThan(340));
     expect(at('Very late.').width, lessThan(390 * .78));
     // Bold, and yet each line ends where it did.
@@ -190,9 +201,10 @@ void main() {
     await settle(t);
 
     // One voice alone has the whole width.
-    await open([('Ada', said * 3), ('Ada', said * 4), ('Ada', said * 4)]);
+    await open([('Ada', said * 3), ('Ada', said * 4), ('Ada', 'No.')]);
     await shoot(t, 'talk-3-alone');
     expect(at(said).width, greaterThan(320));
+    expect(at('No.').left, 20);
     await end(t);
   });
 

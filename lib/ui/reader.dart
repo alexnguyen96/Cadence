@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../app.dart';
 import '../core/models.dart' hide Chapter;
@@ -21,6 +20,7 @@ import '../reader/pager.dart';
 import '../reader/pictures.dart';
 import '../reader/scroller.dart';
 import '../reader/session.dart';
+import 'awake.dart';
 import 'eink.dart';
 import 'keys.dart';
 import 'reader_fonts.dart';
@@ -129,7 +129,7 @@ class ReaderScreenState extends State<ReaderScreen>
     app.settings.addListener(_changed);
     app.library.addListener(_changed);
     unawaited(_open());
-    unawaited(WakelockPlus.enable().catchError((Object _) {}));
+    Awake.keep(this, on: true);
   }
 
   @override
@@ -142,7 +142,7 @@ class ReaderScreenState extends State<ReaderScreen>
     _save();
     session?.dispose();
     unawaited(pictures?.dispose());
-    unawaited(WakelockPlus.disable().catchError((Object _) {}));
+    Awake.keep(this, on: false);
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     if (_dimmed) {
       unawaited(

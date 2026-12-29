@@ -35,8 +35,9 @@ under [AGPL-3.0-only](LICENSE).
   the end of a chapter, a history of places to get back to, skips from 5 to 60
   seconds, and controls on the lock screen and headphones.
 - **Podcasts.** Any RSS feed, shows from Audiobookshelf, or your Pocket Casts
-  account, with Up Next, transcripts and downloads. A transcript with several
-  speakers looks like a chat, with what is said now in bold. Swipe an episode to
+  account, with Up Next, transcripts and downloads. A transcript follows along:
+  what is said now is at the top in bold, and lights up word by word. With several
+  speakers it looks like a chat. Swipe an episode to
   put it at the top of Up Next. There, drag episodes into order, swipe them to the
   top or away, tap one for its details, or hold it to play it. **Choose** over the chapters says which of them play. Ads and
   sponsors can be passed over while playing; see [Podcasts](#podcasts).
