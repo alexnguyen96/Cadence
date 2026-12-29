@@ -51,8 +51,9 @@ under [AGPL-3.0-only](LICENSE).
 
 ## Get the apps
 
-The [Cadence workflow](.github/workflows/canto.yml) builds all of them on GitHub's
-computers, so you need neither a Mac nor any tools.
+The [Cadence workflow](.github/workflows/cadence.yml) builds them on GitHub's
+computers, so you need neither a Mac nor any tools. Every run builds the iPhone app.
+Tick **Android**, **Web** or **Unix (Mac)** under **Run workflow** to have those too.
 
 1. Push this repository to a GitHub repository you own, with Actions enabled.
 2. Open **Actions, Cadence** and wait for the run, or choose **Run workflow**.
@@ -68,8 +69,8 @@ computers, so you need neither a Mac nor any tools.
 ### iPhone and iPad
 
 **With updates.** Every run on the default branch also publishes a
-[release](https://github.com/alexnguyen96/Cadence/releases/latest) with all the
-apps, and an app repository for the iPhone. Add its address once in FlareStore, under
+[release](https://github.com/alexnguyen96/Cadence/releases/latest) with what it
+built, and an app repository for the iPhone. Add its address once in FlareStore, under
 **Repos, Add Repository**, and new versions show up there:
 
 ```
@@ -120,7 +121,7 @@ It makes a key, asks you to confirm in the browser that it may use your GitHub
 account, stores the key as the secrets `ANDROID_KEYSTORE_BASE64` and
 `ANDROID_KEYSTORE_PASSWORD`, and starts a build. Uninstall the Cadence on your phone
 one last time and install that build; from then on updates install over each
-other. The key stays in `~/canto-signing`. GitHub cannot give it back, so keep a
+other. The key stays in `~/cadence-signing`. GitHub cannot give it back, so keep a
 copy of that folder somewhere safe, and out of the repository.
 
 ### Mac
@@ -131,13 +132,10 @@ because it is not signed with a paid Apple account. Choose **Open Anyway** under
 closed; click the Dock icon to bring it back.
 
 Your sign-ins are in a file only your user account can open, in
-`~/Library/Application Support/dev.canto.canto`. Cadence does not use the keychain,
+`~/Library/Application Support/io.github.alexnguyen96.cadence`. Cadence does not use the keychain,
 because without a paid Apple signature macOS would ask for your password after every
 update. Other apps you run could read that file, and a copy of your disk or a Time
-Machine backup contains it, so keep FileVault on. If you used 1.0.33 or older on
-this Mac, sign in to your servers and Pocket Casts once more, and enter the keys for
-YouTube and Spotify again if you use them. Everything else is still there. The old
-entries stay in the keychain unused.
+Machine backup contains it, so keep FileVault on.
 
 ### Web
 
@@ -161,14 +159,11 @@ same addresses as in the apps.
 | `CADENCE_SERVERS` | Servers on your own network that Cadence may reach, divided by commas. Other private addresses are refused. |
 | `CADENCE_PORT` | 8080 if left out |
 
-The app was called Canto before. Settings that begin with `CANTO_` still work, but
-new versions of the image only come as `ghcr.io/alexnguyen96/cadence`.
-
 For use outside your home, put it behind something that adds HTTPS, such as
 [Caddy](https://caddyserver.com) or Tailscale. Browsers also need HTTPS to install
 Cadence as an app and to start it without a connection.
 
-The image comes from the workflow. In your own copy, replace the owner in
+The image comes from the workflow, with **Web** ticked. In your own copy, replace the owner in
 `compose.yaml` and make the package public under **Packages** on GitHub, or sign
 in with `docker login ghcr.io` first. Without a container, Dart is enough:
 `CADENCE_FILES=<files of Cadence-web> dart server/cadence_server.dart`.

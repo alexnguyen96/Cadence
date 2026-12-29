@@ -37,7 +37,7 @@ class SystemControls extends BaseAudioHandler with SeekHandler {
   ) => AudioService.init(
     builder: () => SystemControls(player, files, artFile),
     config: AudioServiceConfig(
-      androidNotificationChannelId: 'dev.canto.canto.audio',
+      androidNotificationChannelId: 'io.github.alexnguyen96.cadence.audio',
       androidNotificationChannelName: 'Playback',
       androidNotificationIcon: 'drawable/ic_notification',
       androidStopForegroundOnPause: true,

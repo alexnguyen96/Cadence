@@ -1,3 +1,5 @@
+import java.security.KeyStore
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -9,9 +11,7 @@ plugins {
 val keystore: String? = System.getenv("ANDROID_KEYSTORE")?.takeIf { it.isNotEmpty() }
 
 android {
-    // The app was called Canto before. Its ID stays: with another one, Android
-    // would install a second, empty app.
-    namespace = "dev.canto.canto"
+    namespace = "io.github.alexnguyen96.cadence"
     compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
@@ -21,7 +21,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.canto.canto"
+        applicationId = "io.github.alexnguyen96.cadence"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -34,8 +34,9 @@ android {
                 val password = System.getenv("ANDROID_KEYSTORE_PASSWORD")
                 storeFile = file(keystore)
                 storePassword = password
-                // As in the keys that tool/android_key.sh has made all along.
-                keyAlias = "canto"
+                // The file holds one key, whatever its name.
+                keyAlias = KeyStore.getInstance(file(keystore), password.toCharArray())
+                    .aliases().nextElement()
                 keyPassword = password
             }
         }

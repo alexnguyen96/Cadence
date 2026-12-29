@@ -1,4 +1,4 @@
-package dev.canto.canto
+package io.github.alexnguyen96.cadence
 
 import android.app.Activity
 import android.app.Notification
@@ -189,7 +189,7 @@ class CadenceSystem :
 
     companion object {
         private const val PERMISSION = "android.permission.POST_NOTIFICATIONS"
-        private const val OPEN = "dev.canto.canto.OPEN"
+        private const val OPEN = "io.github.alexnguyen96.cadence.OPEN"
         private const val EPISODES = "episodes"
         private const val ASK = 4711
 

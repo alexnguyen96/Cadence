@@ -1,4 +1,4 @@
-package dev.canto.canto
+package io.github.alexnguyen96.cadence
 
 import android.app.job.JobInfo
 import android.app.job.JobParameters

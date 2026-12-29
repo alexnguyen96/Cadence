@@ -3,8 +3,7 @@
 // What the server has is always asked for first, so that a new version is seen
 // at once; the last answer is kept for when there is none. Only Cadence's own
 // files are kept here: books and episodes are the app's business.
-// The name is from when the app was called Canto; what is kept stays in use.
-const NAME = 'canto-shell';
+const NAME = 'cadence-shell';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));

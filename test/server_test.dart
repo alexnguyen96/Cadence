@@ -266,17 +266,12 @@ void main() {
     expect(form.statusCode, 405);
   });
 
-  test('knows the names from when the app was called Canto', () async {
-    expect(setting({'CANTO_PASSWORD': 'old'}, 'PASSWORD'), 'old');
-    expect(
-      setting({'CANTO_PASSWORD': 'old', 'CADENCE_PASSWORD': 'new'}, 'PASSWORD'),
-      'new',
-    );
-    expect(setting({}, 'PASSWORD'), isNull);
+  test('takes its settings from the environment', () async {
+    expect(setting({'CADENCE_PASSWORD': 'new'}, 'PASSWORD'), 'new');
+    expect(setting({'PASSWORD': 'other'}, 'PASSWORD'), isNull);
     final home = await serve();
-    final now = await net.get(home.resolve('cadence.json'));
-    expect(now.body, contains('through'));
-    expect((await net.get(home.resolve('canto.json'))).body, now.body);
+    final about = await net.get(home.resolve('cadence.json'));
+    expect(about.body, contains('through'));
   });
 
   test('goes straight where there is no such server', () async {

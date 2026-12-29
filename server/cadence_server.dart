@@ -16,8 +16,6 @@
 ///   divided by commas, as in `http://audiobookshelf:80, 192.168.1.10:3000`.
 ///   Any other private address is refused; public ones need no entry.
 ///
-/// The app was called Canto before. Settings that begin with CANTO_ still work.
-///
 /// Uses nothing but Dart itself.
 library;
 
@@ -53,10 +51,8 @@ Future<void> main() async {
   exit(0);
 }
 
-/// A setting by its present name, or by the one from when the app was called
-/// Canto. A password set back then must not stop counting.
-String? setting(Map<String, String> env, String name) =>
-    env['CADENCE_$name'] ?? env['CANTO_$name'];
+/// A setting from the environment.
+String? setting(Map<String, String> env, String name) => env['CADENCE_$name'];
 
 /// What a container sends to stop, or somebody at a keyboard.
 abstract final class StreamGroup {
@@ -139,8 +135,7 @@ class CadenceServer {
     final out = r.response;
     try {
       final path = r.uri.path;
-      // Browsers may still have the app from when it was called Canto.
-      if (path == '/cadence.json' || path == '/canto.json') {
+      if (path == '/cadence.json') {
         await _about(r);
       } else if (path.startsWith('/through/')) {
         await _through(r);

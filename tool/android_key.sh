@@ -7,9 +7,8 @@
 # It makes the key, asks you to confirm in the browser that it may use your
 # GitHub account, stores the key there as two repository secrets, and starts a
 # build. Whoever has the key can make an update that your phone accepts, so it
-# stays on this computer, in ~/canto-signing. GitHub cannot give it back: keep a
-# copy of that folder somewhere safe. Run again, it uses the key it has. The names
-# are from when the app was called Canto, so that it finds a key from back then.
+# stays on this computer, in ~/cadence-signing. GitHub cannot give it back: keep a
+# copy of that folder somewhere safe. Run again, it uses the key it has.
 #
 #     tool/android_key.sh --make key.jks password.txt
 #
@@ -29,7 +28,7 @@ make() {
   {
     openssl req -x509 -newkey rsa:4096 -sha256 -days 10000 -subj /CN=Cadence \
       -keyout "$part/key" -passout env:CADENCE_PASSWORD -out "$part/certificate" &&
-      openssl pkcs12 -export -name canto -in "$part/certificate" -inkey "$part/key" \
+      openssl pkcs12 -export -name cadence -in "$part/certificate" -inkey "$part/key" \
         -passin env:CADENCE_PASSWORD -passout env:CADENCE_PASSWORD -out "$part/store"
   } 2> "$part/log" || { cat "$part/log" >&2; rm -rf "$part"; exit 1; }
   say "$CADENCE_PASSWORD" > "$2"
@@ -50,8 +49,8 @@ repo=$(say "$origin" | sed -n 's#^.*github\.com[:/]\{1,2\}\([^/]*/[^/]*\)$#\1#p'
 [ -n "$repo" ] || fail "$origin is not on GitHub."
 
 # The key, new or from the last time.
-folder=${CANTO_SIGNING:-$HOME/canto-signing}
-key=$folder/canto.jks password=$folder/password.txt
+folder=${CADENCE_SIGNING:-$HOME/cadence-signing}
+key=$folder/cadence.jks password=$folder/password.txt
 if [ -s "$key" ] && [ -s "$password" ]; then
   say "Using the key in $folder."
 else
@@ -102,7 +101,7 @@ tr -d '\n' < "$password" | "$gh" secret set ANDROID_KEYSTORE_PASSWORD --repo "$r
 say "Stored the key in $repo."
 
 # Without this, the next change to main would be the first signed build.
-if "$gh" workflow run canto.yml --repo "$repo" --ref main; then
+if "$gh" workflow run cadence.yml --field android=true --repo "$repo" --ref main; then
   say "GitHub is building a signed app now. It takes about 20 minutes:"
   say "https://github.com/$repo/actions"
 fi

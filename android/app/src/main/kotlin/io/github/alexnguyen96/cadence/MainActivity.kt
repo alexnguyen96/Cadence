@@ -1,4 +1,4 @@
-package dev.canto.canto
+package io.github.alexnguyen96.cadence
 
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration

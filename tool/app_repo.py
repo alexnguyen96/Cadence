@@ -34,7 +34,7 @@ def info_of(ipa):
         return plistlib.loads(archive.read(name))
 
 
-def versions_before(path, site):
+def versions_before(path, site, bundle):
     """The builds already published. A first release has none.
 
     Their links get the repository's present name, in case it was renamed.
@@ -42,7 +42,11 @@ def versions_before(path, site):
     if not path or not os.path.exists(path):
         return []
     with open(path, encoding="utf-8") as file:
-        versions = json.load(file)["apps"][0]["versions"]
+        app = json.load(file)["apps"][0]
+    # Builds with another ID are another app, which this one cannot replace.
+    if app["bundleIdentifier"] != bundle:
+        return []
+    versions = app["versions"]
     for version in versions:
         release = version["downloadURL"].split("/releases/download/")[1]
         version["downloadURL"] = f"{site}/releases/download/{release}"
@@ -74,7 +78,7 @@ def main():
     }
     older = [
         v
-        for v in versions_before(args.previous, site)
+        for v in versions_before(args.previous, site, info["CFBundleIdentifier"])
         if v["version"] != version["version"]
     ]
     app = {

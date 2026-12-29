@@ -33,7 +33,7 @@ import flutter_secure_storage_darwin
 /// lib/device/device.dart.
 private final class CadenceSystem: NSObject, UNUserNotificationCenterDelegate {
   static let shared = CadenceSystem()
-  private static let look = "dev.canto.canto.look"
+  private static let look = "io.github.alexnguyen96.cadence.look"
 
   /// To the app with its screens, once it runs.
   private var channel: FlutterMethodChannel?

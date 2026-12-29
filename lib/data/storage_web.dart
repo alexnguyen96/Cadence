@@ -5,6 +5,9 @@ import 'package:web/web.dart' as web;
 
 import 'storage_base.dart';
 
+/// Says what is in it, because every app below one web address shares its names.
+const _name = 'cadence-library';
+
 Storage createStorage() => _WebStorage();
 
 /// Only one tab may work on the stored tasks. A second one would write its own
@@ -20,8 +23,7 @@ Future<bool> claimStorage() {
 
   try {
     web.window.navigator.locks.request(
-      // As in versions from when the app was called Canto, which may be open.
-      'canto',
+      _name,
       web.LockOptions(ifAvailable: true),
       hold.toJS,
     );
@@ -41,8 +43,7 @@ class BrowserDatabase {
   late final Future<web.IDBDatabase> _db = _open();
 
   static Future<web.IDBDatabase> _open() async {
-    // The app's first name. Under another one the library would be empty.
-    final request = web.window.indexedDB.open('canto', 1);
+    final request = web.window.indexedDB.open(_name, 1);
     request.onupgradeneeded = ((web.Event _) {
       (request.result! as web.IDBDatabase)
         ..createObjectStore(documents)

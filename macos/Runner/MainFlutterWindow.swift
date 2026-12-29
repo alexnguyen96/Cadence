@@ -9,7 +9,7 @@ class MainFlutterWindow: NSWindow {
     self.contentMinSize = NSSize(width: 380, height: 560)
     self.center()
     // Opens where it was closed. The app's first name, so that this still works.
-    self.setFrameAutosaveName("Canto")
+    self.setFrameAutosaveName("Cadence")
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     CadenceSystem.shared.attach(flutterViewController.engine.binaryMessenger)

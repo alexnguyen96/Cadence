@@ -5,7 +5,7 @@
 	<!-- Looking for new episodes while the app is closed. -->
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>dev.canto.canto.look</string>
+		<string>io.github.alexnguyen96.cadence.look</string>
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
