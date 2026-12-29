@@ -179,13 +179,13 @@ void main() {
     await p.playEpisode(list.first);
     await p.seek(100);
     await pressed.skipToNext();
-    expect(p.position.value, 115);
+    expect(p.position.value, 130);
     await pressed.skipToPrevious();
-    expect(p.position.value, 100);
+    expect(p.position.value, 120);
     app.settings.previousPress = Press.bookmark;
     await pressed.skipToPrevious();
     // Only books have bookmarks.
-    expect(p.position.value, 100);
+    expect(p.position.value, 120);
     app.settings.nextPress = Press.episode;
     await pressed.skipToNext();
     expect(p.now?.title, 'One 2');

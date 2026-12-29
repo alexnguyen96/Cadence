@@ -164,13 +164,13 @@ class Settings extends ChangeNotifier {
   // Player
   PlayerLook get look => _name('look', PlayerLook.values, PlayerLook.match);
   set look(PlayerLook v) => _set('look', v.name);
-  int get back => _get('back', 15);
+  int get back => _get('back', 10);
   set back(int v) {
     if (v != back) untold = [...untold, 'back'];
     _set('back', v);
   }
 
-  int get forward => _get('forward', 15);
+  int get forward => _get('forward', 30);
   set forward(int v) {
     if (v != forward) untold = [...untold, 'forward'];
     _set('forward', v);
