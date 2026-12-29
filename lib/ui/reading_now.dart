@@ -321,32 +321,46 @@ class _Far extends StatelessWidget {
   final double? far;
   final String left;
   final Color ink;
+  static const _least = 100;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      if (far case final far?) ...[
-        Expanded(
-          child: Container(
-            height: 4,
-            clipBehavior: Clip.antiAlias,
-            alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(
-              color: ink.withValues(alpha: context.isEink ? 0 : .3),
-              border: context.isEink ? Border.all(color: ink, width: .5) : null,
-              borderRadius: BorderRadius.circular(2),
-            ),
-            child: FractionallySizedBox(
-              widthFactor: far.clamp(.03, 1),
-              heightFactor: 1,
-              child: ColoredBox(color: ink),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Row(
+      children: [
+        // The smallest phones only have room for the words.
+        if (far case final far? when box.maxWidth > _least) ...[
+          Expanded(
+            child: Container(
+              height: 4,
+              clipBehavior: Clip.antiAlias,
+              alignment: Alignment.centerLeft,
+              decoration: BoxDecoration(
+                color: ink.withValues(alpha: context.isEink ? 0 : .3),
+                border: context.isEink
+                    ? Border.all(color: ink, width: .5)
+                    : null,
+                borderRadius: BorderRadius.circular(2),
+              ),
+              child: FractionallySizedBox(
+                widthFactor: far.clamp(.03, 1),
+                heightFactor: 1,
+                child: ColoredBox(color: ink),
+              ),
             ),
           ),
+          const SizedBox(width: 10),
+        ],
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: box.maxWidth - (box.maxWidth > _least ? 10 : 0),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(left, style: context.note.copyWith(color: ink)),
+          ),
         ),
-        const SizedBox(width: 10),
       ],
-      Text(left, style: context.note.copyWith(color: ink)),
-    ],
+    ),
   );
 }
 
